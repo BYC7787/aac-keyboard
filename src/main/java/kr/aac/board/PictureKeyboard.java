@@ -1,22 +1,40 @@
 package kr.aac.board;
 
+import android.content.SharedPreferences;
 import android.inputmethodservice.InputMethodService;
-import android.text.*;
-import android.text.style.RelativeSizeSpan;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.inputmethod.*;
 import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class PictureKeyboard extends InputMethodService {
-    private final Cards cards = new Cards();
+    private Cards cards;
     private LinearLayout grid;
     private ScrollView scroll;
     private final int[] colors = {0xffe1eeff,0xffffedd7,0xffffe6ee,0xffeae6ff,
                                   0xffdcf6ed,0xfffff4cc,0xffdff4ff,0xffe8eaff};
     private TextView title;
     private Ui ui;
+    private Photos photos;
     private boolean compact;
+
+    // Setup and the IME share a process, including while the practice field is open.
+    private final SharedPreferences.OnSharedPreferenceChangeListener styleChanged = (prefs,key) -> {
+        if (grid != null && isInputViewShown()) refresh();
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        photos = new Photos(this);
+        cards = photos.readCards();
+        photos.listen(styleChanged);
+    }
+
+    @Override public void onDestroy() {
+        photos.stopListening(styleChanged);
+        super.onDestroy();
+    }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
 
@@ -54,28 +72,32 @@ public final class PictureKeyboard extends InputMethodService {
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
-        if (!restarting && title != null) home();
+        if (title != null) {
+            if (restarting) refresh();
+            else home();
+        }
     }
 
     private void home() {
-        cards.area = -1;
+        cards.area = null;
         refresh();
     }
 
     private void refresh() {
-        boolean first = cards.area < 0;
-        title.setText(first ? "영역을 골라요" : "‹  " + Cards.groups[cards.area][0] + "  ·  뒤로");
+        boolean first = cards.area == null;
+        title.setText(first ? "영역을 골라요" : "‹  " + cards.area.label + "  ·  뒤로");
         title.setClickable(!first);
         title.setFocusable(!first);
         grid.removeAllViews();
         int columns = compact ? 6 : 4;
-        int rows = Math.min(compact ? 2 : 3, (cards.size()+columns-1)/columns);
+        int rows = Math.min(compact ? 2 : 3, (cards.visible().size()+columns-1)/columns);
         int height = scroll.getLayoutParams().height / rows - ui.dp(6);
         LinearLayout row = null;
-        for (int i=0;i<cards.size();i++) {
+        for (int i=0;i<cards.visible().size();i++) {
             if (i % columns == 0) {
                 row = new LinearLayout(this);
                 row.setWeightSum(columns);
+                row.setBaselineAligned(false);
                 grid.addView(row);
             }
             int index = i;
@@ -83,13 +105,14 @@ public final class PictureKeyboard extends InputMethodService {
             key.setIncludeFontPadding(false);
             key.setMaxLines(2);
             addKey(row,key,Math.round(height/ui.context.getResources().getDisplayMetrics().density),1);
-            String item = cards.item(i);
-            int split = item.indexOf(' ');
-            String word = item.substring(split+1);
-            SpannableString text = new SpannableString(item.substring(0,split) + "\n" + word);
-            text.setSpan(new RelativeSizeSpan(height < ui.dp(74) ? 1.45f : 1.95f),0,split,0);
+            Cards.Card card = cards.visible().get(i);
+            String word = card.label;
             key.setTextSize(compact || word.length() >= 4 ? 14 : 16);
-            key.setText(text);
+            int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
+            int size = Math.min(ui.dp(Math.min(72,width-12)),height - key.getLineHeight() - ui.dp(10));
+            key.setPadding(0,ui.dp(5),0,ui.dp(2));
+            key.setCompoundDrawablePadding(ui.dp(2));
+            photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
             ui.surface(key, first ? colors[i % colors.length] : WHITE);
         }

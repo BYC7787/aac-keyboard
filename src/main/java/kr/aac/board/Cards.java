@@ -1,39 +1,66 @@
 package kr.aac.board;
 
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
 final class Cards {
-    // The first item names the area. The remaining items are inserted literally.
-    static final String[][] groups = {
-        {"💬 표현","⭕ 네","🙅 아니요","➕ 더","✋ 그만","🙏 주세요","🆘 도와줘","🔁 다시","⏳ 기다려","🙌 고마워요","👋 안녕","🚫 아니에요","🤔 몰라요"},
-        {"🍚 음식","💧 물","🍚 밥","🥛 우유","🍞 빵","🍎 사과","🍪 과자","🍜 면","🍖 고기"},
-        {"😊 감정","😄 기뻐요","😢 슬퍼요","😡 화나요","😨 무서워요","😍 좋아요","👎 싫어요","😴 졸려요","😟 걱정돼요"},
-        {"👤 사람","🙋 나","👉 너","👩 엄마","👨 아빠","👩‍🏫 선생님","👫 친구","👪 가족","👥 사람들"},
-        {"🏠 장소","🏠 집","🏫 학교","📚 교실","🚻 화장실","🏥 병원","🌳 공원","🏪 가게","☀️ 밖"},
-        {"🏃 행동","🚶 가요","🍴 먹어요","🥤 마셔요","🛌 자요","⚽ 놀아요","👀 봐요","🛠️ 만들어요","🛋️ 쉬어요"},
-        {"🎮 여가","🎮 게임","🎵 음악","🎨 그림","⚽ 축구","🐶 강아지","🐱 고양이","🚗 자동차","🦖 공룡"},
-        {"🤖 AI","💡 알려줘","🎨 그려줘","🔍 찾아줘","👍 추천해줘","🛠️ 만들어줘","📖 읽어줘","🐣 쉽게","✂️ 짧게"},
-        {"💊 건강","🤒 아파요","🤕 머리","😬 이","👂 귀","👁️ 눈","✋ 손","🦶 발","😷 기침","💊 약","🌡️ 열"},
-        {"🎒 학교","📖 공부","📝 숙제","🏫 수업","🍱 급식","🔔 쉬는 시간","🏀 체육","🚌 하교","✏️ 준비물"},
-        {"🕐 시간","👇 지금","⏳ 나중에","📅 오늘","🌅 내일","🌇 어제","☀️ 낮","🌙 밤"},
-        {"❓ 질문","👤 누구","🕐 언제","📍 어디","❔ 뭐","🧩 어떻게","🤔 왜","💰 얼마","🔢 몇 개"}
-    };
+    static final String DRAWING = "drawing";
+    static final String PHOTO = "photo";
+    static final String ORIGINAL = "original";
 
-    int area = -1;
+    static final class Card {
+        final String id, emoji, label;
+        final List<Card> children = new ArrayList<>();
 
-    int size() {
-        return area < 0 ? groups.length : groups[area].length - 1;
+        Card(String[] fields) {
+            id = fields[0];
+            emoji = fields[2];
+            label = fields[3];
+        }
+
+        String asset(String style) {
+            return style + "/" + id + ".jpg";
+        }
     }
 
-    String item(int index) {
-        return area < 0 ? groups[index][0] : groups[area][index + 1];
+    final List<Card> areas = new ArrayList<>();
+    Card area;
+
+    // IDs stay with the concept even if rows are reordered or new cards are added.
+    Cards(InputStream input) throws IOException {
+        Map<String,Card> parents = new LinkedHashMap<>();
+        Set<String> ids = new HashSet<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            if (!"id\tarea\temoji\tlabel".equals(reader.readLine())) throw new IOException("Invalid header");
+            String row;
+            while ((row = reader.readLine()) != null) {
+                String[] f = row.split("\t", -1);
+                if (f.length != 4 || !f[0].matches("[0-9]+") || !ids.add(f[0])
+                        || f[2].isEmpty() || f[3].trim().isEmpty()) throw new IOException("Invalid card " + row);
+                Card card = new Card(f);
+                if (f[0].equals(f[1])) parents.put(card.id, card);
+                else {
+                    Card parent = parents.get(f[1]);
+                    if (parent == null) throw new IOException("Unknown area " + f[1]);
+                    parent.children.add(card);
+                }
+            }
+        }
+        areas.addAll(parents.values());
+        if (areas.isEmpty()) throw new IOException("No areas");
+        for (Card parent : areas) if (parent.children.isEmpty()) throw new IOException("Empty area " + parent.id);
     }
+
+    List<Card> visible() { return area == null ? areas : area.children; }
 
     String tap(int index) {
-        if (area < 0) {
-            area = index;
+        Card chosen = visible().get(index);
+        if (area == null) {
+            area = chosen;
             return null;
         }
-        String card = item(index);
-        area = -1;
-        return card.substring(card.indexOf(' ') + 1) + " ";
+        area = null;
+        return chosen.label + " ";
     }
 }

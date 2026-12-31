@@ -40,6 +40,8 @@ public final class Setup extends Activity {
         page.addView(new Space(this),-1,ui.dp(10));
         page.addView(select,-1,ui.dp(60));
         page.addView(new Space(this),-1,ui.dp(36));
+        new StylePicker(ui).addTo(page);
+        page.addView(new Space(this),-1,ui.dp(26));
         page.addView(ui.label("직접 해 보기",21,INK));
         page.addView(ui.label("아래를 누르고  음식 → 물  순서로 골라 보세요.",15,0xff52637c),-1,ui.dp(56));
         EditText practice = new EditText(this);
