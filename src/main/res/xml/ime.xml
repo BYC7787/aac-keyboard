@@ -1,0 +1,3 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:settingsActivity="kr.aac.board.Setup">
+    <subtype android:imeSubtypeLocale="ko_KR" android:imeSubtypeMode="keyboard" android:label="그림키보드"/>
+</input-method>
