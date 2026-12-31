@@ -1,10 +1,9 @@
 package kr.aac.board;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.graphics.Insets;
-import android.os.Build;
-import android.os.Bundle;
+import android.content.*;
+import android.graphics.*;
+import android.os.*;
 import android.provider.Settings;
 import android.view.*;
 import android.view.inputmethod.*;
@@ -12,109 +11,306 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private TextView action, status;
-    private InputMethodManager keyboard;
-    private boolean enabled;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6;
+    private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
+    private static final String[] NAMES={"그림","실사","이모지"};
+    private int screen;
+    private boolean tour, enabled, active;
     private Ui ui;
+    private Photos photos;
+    private Cards cards;
+    private InputMode mode;
+    private InputMethodManager keyboard;
+    private SharedPreferences guide;
+    private LinearLayout page;
+    private EditText practice;
+    private String draft="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        ui = new Ui(this);
-        keyboard = getSystemService(InputMethodManager.class);
-        FrameLayout viewport = new FrameLayout(this);
-        viewport.setBackgroundColor(MIST);
-        ScrollView scroll = new ScrollView(this);
-        viewport.addView(scroll);
-        LinearLayout page = ui.column();
-        int pad = ui.dp(16);
-        page.setPadding(pad,pad,pad,pad);
-        scroll.addView(page);
-        TextView heading = ui.label("그림키보드",27,INK);
-        heading.setPadding(ui.dp(5),ui.dp(6),0,ui.dp(8));
-        page.addView(heading);
+        ui=new Ui(this);
+        keyboard=getSystemService(InputMethodManager.class);
+        mode=new InputMode(this);
+        photos=new Photos(this);
+        cards=photos.readCards();
+        guide=getSharedPreferences("guide",MODE_PRIVATE);
+        status();
+        boolean existing=enabled || !getSharedPreferences("input_mode",0).getAll().isEmpty()
+                || !getSharedPreferences("card_style",0).getAll().isEmpty();
+        tour=state==null ? !guide.getBoolean("seen",existing) : state.getBoolean("tour");
+        if (!tour && !guide.contains("seen")) guide.edit().putBoolean("seen",true).apply();
+        if (state!=null) draft=state.getString("draft","");
+        show(state==null ? (tour ? INTRO : HOME) : state.getInt("screen"));
+    }
 
-        LinearLayout start = ui.section(page);
-        status = ui.label("",18,INK);
-        start.addView(status);
-        ui.gap(start,12);
-        action = ui.button("",WHITE,BLUE,() -> {
-            if (enabled) keyboard.showInputMethodPicker();
-            else startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+    @Override protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putInt("screen",screen);
+        b.putBoolean("tour",tour);
+        b.putString("draft",practice==null ? draft : practice.getText().toString());
+    }
+
+    private int dp(int n) { return ui.dp(n); }
+    private void space(int n) { ui.gap(page,n); }
+
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=ui.label(s,size,color);
+        if (!bold) t.setTypeface(Typeface.DEFAULT);
+        t.setLineSpacing(dp(3),1);
+        t.setLetterSpacing(-0.025f);
+        t.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        return t;
+    }
+
+    private void heading(String s) {
+        TextView t=text(s,27,INK,true);
+        if (Build.VERSION.SDK_INT>=28) { t.setAccessibilityHeading(true); page.setAccessibilityPaneTitle(s); }
+        page.addView(t);
+        space(14);
+    }
+
+    private void note(String s) { page.addView(text(s,16,MUTED,false)); space(18); }
+
+    private void row(String title,String detail,String value,boolean selected,Runnable click) {
+        LinearLayout line=new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(detail==null ? 66 : 86));
+        line.setPadding(0,dp(10),0,dp(10));
+        LinearLayout copy=ui.column();
+        copy.addView(text(title,18,selected ? BLUE : INK,true));
+        if (detail!=null) {
+            ui.gap(copy,4);
+            copy.addView(text(detail,14,MUTED,false));
+        }
+        line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView end=text(value==null ? (selected ? "✓" : "") : value+"  ›",
+                value==null ? 24 : 16,selected ? BLUE : MUTED,selected);
+        end.setPadding(dp(8),0,0,0);
+        line.addView(end);
+        line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(v,info);
+                info.setClassName(value==null ? RadioButton.class.getName() : Button.class.getName());
+                info.setCheckable(value==null);
+                info.setChecked(selected);
+            }
         });
-        start.addView(action,-1,-2);
+        line.setSelected(selected);
+        line.setContentDescription(title+(detail==null ? "" : ", "+detail)+(value==null ? "" : ", "+value));
+        line.setFocusable(true);
+        ui.surface(line,WHITE);
+        line.setOnClickListener(v -> click.run());
+        page.addView(line,-1,-2);
+    }
 
-        LinearLayout tryIt = ui.section(page);
-        tryIt.addView(ui.sectionTitle("직접 써 보기",false));
-        tryIt.addView(ui.note("아래 칸을 누르고 음식 → 물을 골라 보세요."));
-        EditText practice = new EditText(this);
-        practice.setId(android.R.id.edit);
-        practice.setHint("여기를 눌러 보세요");
-        practice.setHintTextColor(MUTED);
-        practice.setTextColor(INK);
-        practice.setTextSize(19);
-        practice.setPadding(pad,ui.dp(12),pad,ui.dp(12));
-        practice.setMinHeight(ui.dp(56));
-        practice.setMaxLines(3);
-        practice.setGravity(Gravity.CENTER_VERTICAL);
-        practice.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        ui.surface(practice,MIST);
-        tryIt.addView(practice,-1,-2);
-        new InputMode(ui).addTo(ui.section(page));
-        new StylePicker(ui).addTo(ui.section(page));
-        TextView help = ui.note("일반 자판으로 바꾸려면 그림 위의 ‘키보드’를 누르세요.");
-        help.setPadding(pad,pad,pad,pad);
-        page.addView(help);
+    private void button(String label,Runnable action) {
+        if (screen!=HOME) page.addView(new Space(this),new LinearLayout.LayoutParams(-1,0,1));
+        space(22);
+        TextView b=ui.button(label,WHITE,BLUE,action);
+        b.setMinHeight(dp(56));
+        b.setTextSize(17);
+        page.addView(b,-1,-2);
+    }
 
-        // Shrink the actual scrolling viewport, so focus scrolling sees the keyboard.
-        if (Build.VERSION.SDK_INT >= 30) {
+    private void show(int next) {
+        if (practice!=null) {
+            draft=practice.getText().toString();
+            keyboard.hideSoftInputFromWindow(practice.getWindowToken(),0);
+            practice=null;
+        }
+        screen=next;
+        FrameLayout frame=new FrameLayout(this);
+        frame.setBackgroundColor(WHITE);
+        if (Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
-            viewport.setOnApplyWindowInsetsListener((v,insets) -> {
-                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
-                return insets;
+            frame.setOnApplyWindowInsetsListener((v,i)->{
+                Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(a.left,a.top,a.right,a.bottom);
+                return i;
             });
         }
-        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            if (practice.hasFocus() && b-t != ob-ot) {
-                scroll.post(() -> {
-                    if (!practice.hasFocus()) return;
-                    int y = tryIt.getTop() + practice.getTop();
-                    scroll.scrollTo(0,Math.max(0,y-(scroll.getHeight()-practice.getHeight())/2));
-                });
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        frame.addView(scroll);
+        page=ui.column();
+        scroll.addView(page);
+        page.setPadding(dp(24),dp(8),dp(24),dp(18));
+        if (next!=HOME) {
+            LinearLayout nav=new LinearLayout(this);
+            if (next!=INTRO) {
+                TextView back=ui.button("‹",INK,WHITE,this::onBackPressed);
+                back.setContentDescription("뒤로");
+                back.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                back.setTextSize(34);
+                nav.addView(back,dp(52),-2);
             }
-        });
+            nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
+            if (tour && next!=TRY) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
+            page.addView(nav);
+        }
+        space(next==HOME ? 32 : 18);
+        switch (next) {
+            case INTRO:
+                heading("처음 오셨나요?");
+                note("그림을 고르면 글자가 돼요.\n나에게 편한 키보드를 같이 만들어 봐요.");
+                space(60);
+                samples(photos.base());
+                space(30);
+                button("시작하기",()->show(MODE));
+                break;
+            case MODE:
+                heading("어떻게 입력할래요?");
+                for (int i=0;i<3;i++) {
+                    int j=i;
+                    row(InputMode.NAMES[i],InputMode.INFO[i],null,mode.current()==i,()->{
+                        mode.set(j);
+                        show(MODE);
+                    });
+                }
+                if (mode.current()!=0) {
+                    space(16);
+                    row(mode.current()==1 ? "이동 간격" : "미는 거리",null,detail(),false,()->show(DETAIL));
+                }
+                button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
+                break;
+            case DETAIL:
+                boolean scan=mode.current()==1;
+                heading(scan ? "몇 초마다 옮길까요?" : "얼마나 밀까요?");
+                note(scan ? "천천히 고르려면 3초부터 시작해 보세요." : "손을 조금만 움직이려면 짧게 밀기를 골라요.");
+                String[] labels=scan ? InputMode.SPEEDS : new String[]{"보통 거리","짧게 밀기"};
+                for (int i=0;i<labels.length;i++) {
+                    int j=i;
+                    row(labels[i],null,null,scan ? mode.speed()==i : mode.shortMove()==(i==1),()->{
+                        if (scan) mode.speed(j); else mode.shortMove(j==1);
+                        show(MODE);
+                    });
+                }
+                break;
+            case STYLE:
+                heading("어떤 카드를 쓸래요?");
+                note("모양이 달라도 같은 글자가 입력돼요.");
+                samples(photos.base());
+                space(20);
+                for (int i=0;i<3;i++) {
+                    int j=i;
+                    row(NAMES[i],i==1 ? "AI로 만든 사진이에요." : null,null,photos.base().equals(STYLES[i]),()->{
+                        photos.setBase(STYLES[j]);
+                        show(STYLE);
+                    });
+                }
+                button(tour ? "다음" : "확인",()->show(tour ? (active ? TRY : CONNECT) : HOME));
+                break;
+            case CONNECT:
+                heading(enabled ? "그림키보드로 바꿀까요?" : "키보드를 켜 볼까요?");
+                note(enabled ? "목록에서 그림키보드를 골라 주세요." : "설정에서 그림키보드를 켠 다음\n이 화면으로 돌아오세요.");
+                button(enabled ? "그림키보드 선택하기" : "설정 열기",this::connect);
+                break;
+            case TRY:
+                heading("‘물’을 써 볼까요?");
+                note(new String[]{"음식을 누르고 물을 눌러 보세요.","시작을 누르고 음식과 물에 노란 테두리가 오면 선택을 누르세요.","오른쪽 위로 밀어 음식을 고른 다음 위로 밀어 물을 골라요."}[mode.current()]);
+                field(scroll);
+                button("완료",this::done);
+                break;
+            default:
+                heading("그림키보드");
+                if (!active) {
+                    note(enabled ? "그림키보드를 선택하면 바로 쓸 수 있어요." : "먼저 설정에서 그림키보드를 켜 주세요.");
+                    button(enabled ? "그림키보드 선택하기" : "설정 열기",this::connect);
+                } else {
+                    space(12);
+                    field(scroll);
+                }
+                space(24);
+                row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
+                row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
+                row("카드별로 모양 바꾸기",null,"",false,()->new StylePicker(ui).areas());
+                if (active) {
+                    row("키보드 전환",null,"",false,keyboard::showInputMethodPicker);
+                }
+        }
         page.setFocusableInTouchMode(true);
-        setContentView(viewport);
+        setContentView(frame);
         page.requestFocus();
+
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        updateStatus();
+    private String detail() {
+        return mode.current()==1 ? InputMode.SPEEDS[mode.speed()] : mode.shortMove() ? "짧게 밀기" : "보통 거리";
     }
 
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (focused) updateStatus();
+    private void samples(String style) {
+        LinearLayout strip=new LinearLayout(this);
+        strip.setBaselineAligned(false);
+        Cards.Card food=cards.areas.get(0);
+        for (Cards.Card group:cards.areas) if ("13".equals(group.id)) food=group;
+        for (Cards.Card item:food.children.subList(0,Math.min(3,food.children.size()))) {
+            TextView t=text("",16,INK,true);
+            t.setGravity(Gravity.CENTER);
+            t.setCompoundDrawablePadding(dp(10));
+            photos.show(t,item,style,dp(Math.min(88,(getResources().getConfiguration().screenWidthDp-64)/3)),item.label);
+            strip.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        page.addView(strip);
     }
 
-    private void updateStatus() {
-        enabled = false;
-        String current = Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
-        boolean active = false;
-        for (InputMethodInfo method : keyboard.getEnabledInputMethodList()) {
+    private void field(ScrollView scroll) {
+        EditText e=new EditText(this);
+        practice=e;
+        e.setId(android.R.id.edit);
+        e.setText(draft);
+        e.setSelection(draft.length());
+        e.setHint("여기서 연습해 보세요");
+        e.setHintTextColor(MUTED);
+        e.setTextColor(INK);
+        e.setTextSize(18);
+        e.setPadding(dp(18),dp(18),dp(18),dp(18));
+        e.setMaxLines(3);
+        e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        ui.surface(e,MIST);
+        page.addView(e,-1,-2);
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if (e.hasFocus() && b-t!=ob-ot)
+                scroll.post(()->scroll.scrollTo(0,Math.max(0,e.getTop()-(scroll.getHeight()-e.getHeight())/2)));
+        });
+    }
+
+    private void done() {
+        guide.edit().putBoolean("seen",true).apply();
+        tour=false;
+        show(HOME);
+    }
+
+    private void connect() {
+        if (enabled) keyboard.showInputMethodPicker();
+        else startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+    }
+
+    private void status() {
+        boolean wasEnabled=enabled, wasActive=active;
+        enabled=active=false;
+        String current=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        for (InputMethodInfo method:keyboard.getEnabledInputMethodList()) {
             if (method.getPackageName().equals(getPackageName())) {
-                enabled = true;
-                active = method.getId().equals(current);
+                enabled=true;
+                active=method.getId().equals(current);
             }
         }
-        status.setText(active ? "✓  그림키보드를 쓰고 있어요" :
-                enabled ? "2단계   사용할 키보드를 골라요" : "1단계   그림키보드를 켜요");
-        status.setTextColor(active ? BLUE : INK);
-        action.setText(active ? "다른 키보드 선택하기" :
-                enabled ? "그림키보드 선택하기" : "설정에서 그림키보드 켜기");
-        action.setTextColor(active ? BLUE : WHITE);
-        ui.surface(action,active ? TINT : BLUE);
+        if (page!=null && (enabled!=wasEnabled || active!=wasActive)) {
+            if (screen==CONNECT && active) show(TRY);
+            else if (screen==CONNECT || screen==HOME) show(screen);
+        }
+    }
+
+    @Override protected void onResume() { super.onResume(); status(); }
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) status();
+    }
+
+    @Override public void onBackPressed() {
+        if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
+        if (screen==DETAIL) show(MODE);
+        else if (!tour) show(HOME);
+        else show(screen==TRY ? STYLE : screen-1);
     }
 }

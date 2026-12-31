@@ -95,7 +95,7 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void addKey(LinearLayout row, View key, int height, float weight) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(height), weight);
-        int gap = ui.dp(3);
+        int gap = ui.dp(2);
         p.setMargins(gap,gap,gap,gap);
         row.addView(key,p);
     }
@@ -106,7 +106,7 @@ public final class PictureKeyboard extends InputMethodService {
         compact = getResources().getConfiguration().screenHeightDp < 480;
         board = ui.column();
         padView = null;
-        board.setBackgroundColor(0xffedf1f6);
+        board.setBackgroundColor(0xfff2f4f6);
         int pad = ui.dp(5);
         board.setPadding(pad,pad,pad,pad);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -168,18 +168,9 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void refresh() {
         boolean first = cards.area == null;
-        title.setText(first ? "영역을 골라요" : "‹  뒤로   " + cards.area.label);
-        title.setTextColor(first ? BLUE : WHITE);
-        title.setGravity(android.view.Gravity.CENTER);
-        title.setPadding(0,0,0,0);
-        if (first) {
-            title.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
-            title.setPadding(ui.dp(8),0,0,0);
-            ui.icon(title,true);
-        } else {
-            title.setCompoundDrawables(null,null,null,null);
-        }
-        ui.surface(title,first ? 0xffedf1f6 : BLUE);
+        title.setText(first ? "" : "‹  "+cards.area.label);
+        title.setTextColor(BLUE);
+        ui.surface(title,TINT);
         title.setClickable(!first);
         title.setFocusable(!first);
         boolean resume = scan.running();
@@ -205,8 +196,8 @@ public final class PictureKeyboard extends InputMethodService {
             }
             addKey(bar,scan.pauseButton(),48,1);
         } else {
-            title.setContentDescription(null);
-            addKey(bar,title,48,2);
+            title.setContentDescription(first ? null : cards.area.label+"에서 뒤로");
+            if (!first) addKey(bar,title,48,1.4f);
         }
         addKey(bar,picker,48,1.15f);
         addKey(bar,delete,48,1.15f);
@@ -223,7 +214,7 @@ public final class PictureKeyboard extends InputMethodService {
         grid.removeAllViews();
         int columns = compact ? 6 : 4;
         int rows = Math.min(compact ? 2 : 3,(cards.visible().size()+columns-1)/columns);
-        int height = scroll.getLayoutParams().height / rows - ui.dp(6);
+        int height = scroll.getLayoutParams().height / rows - ui.dp(4);
         LinearLayout row = null;
         for (int i=0;i<cards.visible().size();i++) {
             if (i % columns == 0) {
@@ -252,7 +243,7 @@ public final class PictureKeyboard extends InputMethodService {
             key.setCompoundDrawablePadding(ui.dp(2));
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
-            key.setElevation(ui.dp(1));
+
             if (scanning) scan.add(key);
         }
         scroll.scrollTo(0,0);
@@ -274,7 +265,7 @@ public final class PictureKeyboard extends InputMethodService {
         title.setCompoundDrawablesRelative(null,null,null,null);
         title.setPadding(0,0,0,0);
         title.setGravity(android.view.Gravity.CENTER);
-        addKey(bar,title,48,1);
+        if (!first) addKey(bar,title,48,1);
         if (pages>1) {
             TextView next = ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,() -> {
                 page = (page+1)%pages;

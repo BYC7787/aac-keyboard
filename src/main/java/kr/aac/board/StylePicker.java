@@ -19,37 +19,18 @@ final class StylePicker {
         cards = photos.readCards();
     }
 
-    void addTo(LinearLayout page) {
-        page.addView(ui.sectionTitle("카드 모양",true));
-        page.addView(ui.note("기본 모양을 골라요. 실사는 AI로 만든 이미지예요."));
-        page.addView(options(null,null));
-        page.addView(new Space(ui.context),-1,ui.dp(8));
-        page.addView(ui.button("카드마다 다르게 고르기  ›",BLUE,TINT,this::areas),-1,-2);
-    }
-
     private LinearLayout options(Cards.Card card, Runnable updated) {
-        boolean global = card == null;
-        Cards.Card sample = global ? cards.areas.get(Math.min(1,cards.areas.size()-1)).children.get(0) : card;
+        Cards.Card sample = card;
         LinearLayout row = new LinearLayout(ui.context);
         row.setBaselineAligned(false);
-        String selected = global ? photos.base() : photos.style(sample);
+        String selected = photos.style(sample);
         for (int i=0; i<STYLES.length; i++) {
             String style = STYLES[i];
             boolean active = style.equals(selected);
             String name = LABELS[i];
             TextView key = ui.button("",INK,WHITE,() -> {
-                if (global) {
-                    photos.setBase(style);
-                    for (int j=0; j<row.getChildCount(); j++) {
-                        TextView option = (TextView) row.getChildAt(j);
-                        boolean chosen = style.equals(STYLES[j]);
-                        mark(option,chosen);
-                        photos.show(option,sample,STYLES[j],ui.dp(46),(chosen ? "✓ " : "") + LABELS[j]);
-                    }
-                } else {
-                    photos.setOverride(card,style);
-                    updated.run();
-                }
+                photos.setOverride(card,style);
+                updated.run();
             });
             key.setTextSize(15);
             key.setIncludeFontPadding(false);
@@ -71,7 +52,7 @@ final class StylePicker {
         ui.surface(key,active ? TINT : MIST);
     }
 
-    private void areas() {
+    void areas() {
         String[] titles = new String[cards.areas.size()];
         for (int i=0;i<titles.length;i++) titles[i] = cards.areas.get(i).label;
         new AlertDialog.Builder(ui.context).setTitle("영역을 고르세요")

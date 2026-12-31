@@ -31,9 +31,10 @@ final class DragPad extends LinearLayout {
         threshold = Math.max(ViewConfiguration.get(getContext()).getScaledTouchSlop()*2,
                 ui.dp(shortMove ? 18 : 36));
         setOrientation(VERTICAL);
-        hint = cards.area==null ? "영역 선택" : cards.area.label;
-        center = ui.label(hint+"\n밀어 보세요",compact ? 13 : 15,BLUE);
+        hint = cards.area==null ? "◎" : cards.area.label;
+        center = ui.label(hint,compact ? 13 : 15,BLUE);
         center.setGravity(Gravity.CENTER);
+        if (cards.area==null) center.setTextSize(23);
         center.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         ui.surface(center,TINT);
         LinearLayout row = null;
@@ -93,14 +94,16 @@ final class DragPad extends LinearLayout {
             keys[dir].setSelected(true);
         }
         active = dir;
-        center.setText(dir<0 ? "취소" : keys[dir].getTag().toString()+"\n떼면 선택");
+        center.setTextSize(14);
+        center.setText(dir<0 ? "취소" : keys[dir].getTag().toString());
         invalidate();
     }
 
     void cancel() {
         pointer = -1;
         mark(-1);
-        center.setText(hint+"\n밀어 보세요");
+        center.setTextSize("◎".equals(hint) ? 23 : 14);
+        center.setText(hint);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
