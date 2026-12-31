@@ -198,6 +198,7 @@ public final class Setup extends Activity {
                                 mode.speed(i); d.dismiss(); show(DETAIL);
                             }).setNegativeButton("취소",null).show());
                     }
+                    toggle("한국어 미리듣기","강조된 이름을 읽어요. 기기에 한국어 음성이 없으면 소리가 나지 않아요.","speak");
                     button("확인",()->show(MODE));
                     break;
                 }

@@ -40,6 +40,8 @@ final class ScanController {
     private final ArrayList<TextView> targets = new ArrayList<>();
     private final SharedPreferences prefs;
     private final Ui ui;
+    private final LocalCues cues=new LocalCues();
+    void close() { reset(); cues.close(); }
     private final TextView select, pause;
     private final ScrollView viewport;
     private int index, rowStart=-1, rowEnd;
@@ -112,6 +114,8 @@ final class ScanController {
     }
 
     void stop() {
+        cues.quiet();
+        if (!enabled() || !prefs.getBoolean("speak",false)) cues.close();
         timer.removeCallbacks(tick);
         clear();
         index = 0;
@@ -128,6 +132,7 @@ final class ScanController {
     }
 
     private void pause() {
+        cues.quiet();
         if (!running) return;
         timer.removeCallbacks(tick);
         running = false;
@@ -140,6 +145,7 @@ final class ScanController {
 
     void start() {
         if (!enabled() || targets.isEmpty()) return;
+        if (prefs.getBoolean("speak",false)) cues.open(ui.context);
         running = true;
         highlight();
     }
@@ -187,6 +193,7 @@ final class ScanController {
         if (name==null) name = target.getText();
         select.setText("선택");
         select.setContentDescription("선택, " + name);
+        if (prefs.getBoolean("speak",false)) cues.say(name.toString());
         reveal(target);
         timer.removeCallbacks(tick);
         if (!manual()) timer.postDelayed(tick,prefs.getInt(INTERVAL,1500));

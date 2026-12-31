@@ -47,7 +47,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onDestroy() {
-        if (scan!=null) scan.reset();
+        if (scan!=null) scan.close();
         options.unregisterOnSharedPreferenceChangeListener(settingsChanged);
         photos.stopListening(styleChanged);
         super.onDestroy();
@@ -69,6 +69,7 @@ public final class PictureKeyboard extends InputMethodService {
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
+        held.clear();
         super.onFinishInput();
     }
 
@@ -104,7 +105,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public View onCreateInputView() {
-        if (scan!=null) scan.reset();
+        if (scan!=null) scan.close();
         ui = new Ui(this);
         compact = getResources().getConfiguration().screenHeightDp < 480;
         board = ui.column();
