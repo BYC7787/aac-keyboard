@@ -17,7 +17,9 @@ public final class PictureKeyboard extends InputMethodService {
     private Ui ui;
     private Photos photos;
     private boolean compact;
-    private LinearLayout bar;
+    private LinearLayout bar, board;
+    private DragPad padView;
+    private int page, areaPage;
     private TextView picker, delete;
     private ScanController scan;
     private SharedPreferences options;
@@ -56,16 +58,19 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishing) {
+        if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onFinishInputView(finishing);
     }
 
     @Override public void onFinishInput() {
+        if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onFinishInput();
     }
 
     @Override public void onWindowHidden() {
+        if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onWindowHidden();
     }
@@ -99,7 +104,8 @@ public final class PictureKeyboard extends InputMethodService {
         if (scan!=null) scan.reset();
         ui = new Ui(this);
         compact = getResources().getConfiguration().screenHeightDp < 480;
-        LinearLayout board = ui.column();
+        board = ui.column();
+        padView = null;
         board.setBackgroundColor(0xffedf1f6);
         int pad = ui.dp(5);
         board.setPadding(pad,pad,pad,pad);
@@ -155,6 +161,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     private void home() {
+        page = cards.area==null ? 0 : areaPage;
         cards.area = null;
         refresh();
     }
@@ -178,6 +185,16 @@ public final class PictureKeyboard extends InputMethodService {
         boolean resume = scan.running();
         scan.reset();
         bar.removeAllViews();
+        if (padView!=null) {
+            padView.cancel();
+            board.removeView(padView);
+            padView = null;
+        }
+        scroll.setVisibility(View.VISIBLE);
+        if (options.getBoolean("drag",false)) {
+            showDirections(first);
+            return;
+        }
         boolean scanning = scan.enabled();
         if (scanning) {
             addKey(bar,scan.button(),48,1.45f);
@@ -248,7 +265,36 @@ public final class PictureKeyboard extends InputMethodService {
         }
     }
 
+    private void showDirections(boolean first) {
+        scroll.setVisibility(View.GONE);
+        int pages = (cards.visible().size()+7)/8;
+        if (page>=pages) page = 0;
+        title.setText(first ? "영역" : "‹ 뒤로");
+        title.setContentDescription(first ? "영역 선택" : "영역으로 돌아가기");
+        title.setCompoundDrawablesRelative(null,null,null,null);
+        title.setPadding(0,0,0,0);
+        title.setGravity(android.view.Gravity.CENTER);
+        addKey(bar,title,48,1);
+        if (pages>1) {
+            TextView next = ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,() -> {
+                page = (page+1)%pages;
+                refresh();
+            });
+            next.setContentDescription((page+1)+"쪽, 전체 "+pages+"쪽, 다음 페이지");
+            addKey(bar,next,48,1.5f);
+        }
+        addKey(bar,picker,48,1.1f);
+        addKey(bar,delete,48,1.1f);
+        for (int i=0;i<bar.getChildCount();i++) ((TextView)bar.getChildAt(i)).setTextSize(14);
+        int height = compact ? ui.dp(162) : scroll.getLayoutParams().height;
+        padView = new DragPad(ui,cards,photos,page,options.getBoolean("short_drag",false),
+                compact,height,this::choose);
+        board.addView(padView,-1,height);
+    }
+
     private void choose(int index) {
+        if (cards.area==null) areaPage = page;
+        page = 0;
         String text = cards.tap(index);
         InputConnection editor = getCurrentInputConnection();
         if (text != null && editor != null) editor.commitText(text,1);
