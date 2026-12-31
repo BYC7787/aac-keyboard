@@ -1,4 +1,5 @@
-"""Open the local AAC35 test phone. Never replace a running device or reinstall."""
+"""Open the local AAC35 test phone. Update only the dedicated test phone."""
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -32,6 +33,25 @@ def ours():
     ]
 
 
+def ensure_keyboard():
+    apk = work.parent / "outputs" / "PictureKeys-0.4.0-debug.apk"
+    digest = "4bab83c2a780fc363a7da547ee10e9bbecf7913d1924c5d3e8c6baf495b98d30"
+    if not apk.is_file() or hashlib.sha256(apk.read_bytes()).hexdigest() != digest:
+        sys.exit("출력 폴더의 그림키보드 0.4.0 APK를 확인해 주세요.")
+    stamp = work / "aac-installed.txt"
+    current = phone("shell", "pm", "path", "kr.aac.board")
+    if current.startswith("package:") and stamp.exists() and stamp.read_text() == digest:
+        if phone("shell", "sha256sum", current[8:]).startswith(digest):
+            print("설치된 그림키보드 0.4.0을 사용해요.")
+            return
+    print("기존 설정을 유지하면서 그림키보드 0.4.0을 설치해요.", flush=True)
+    result = subprocess.run([adb, "-s", serial, "install", "-r", str(apk)],
+                            timeout=90, capture_output=True)
+    if result.returncode or b"Success" not in result.stdout:
+        sys.exit("설치하지 못했어요. 기존 앱을 삭제하지 말고 버전과 서명을 확인해 주세요.")
+    stamp.write_text(digest)
+
+
 def main():
     if not all(p.is_file() for p in (adb, emulator, device / "config.ini", avds / "AAC35.ini")):
         sys.exit("전용 가상 기기를 찾지 못했어요. 원래 출력 폴더에서 실행해 주세요.")
@@ -59,6 +79,7 @@ def main():
             if phone("shell", "getprop", "sys.boot_completed") == "1":
                 if not ours() or phone("shell", "getprop", "ro.build.version.sdk") != "35":
                     sys.exit("기기가 일치하지 않아 앱을 열지 않았어요.")
+                ensure_keyboard()
                 result = phone("shell", "am", "start", "-W", "-n", "kr.aac.board/.Setup")
                 if "Status: ok" not in result:
                     sys.exit("그림키보드 앱을 열지 못했어요. 설치 상태를 확인해 주세요.")
