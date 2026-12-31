@@ -1,0 +1,165 @@
+package kr.aac.board;
+
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.util.ArrayList;
+import static kr.aac.board.Ui.*;
+
+/** One switch, one scheduled callback and one visible target at a time. */
+final class ScanController {
+    static final String ENABLED = "scan", INTERVAL = "scan_ms";
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final ArrayList<TextView> targets = new ArrayList<>();
+    private final SharedPreferences prefs;
+    private final Ui ui;
+    private final TextView select, pause;
+    private final ScrollView viewport;
+    private int index;
+    private boolean running;
+    private long lastPress = -1000;
+    private final Runnable tick = () -> {
+        if (!running || !button().isShown()) { stop(); return; }
+        clear();
+        index = (index+1)%targets.size();
+        highlight();
+    };
+
+    ScanController(Ui ui, SharedPreferences prefs, ScrollView viewport) {
+        this.ui = ui;
+        this.prefs = prefs;
+        this.viewport = viewport;
+        select = ui.button("시작",WHITE,BLUE,this::press);
+        select.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        // Act on contact, so releasing after a step cannot choose a different card.
+        select.setOnTouchListener((v,event) -> {
+            if (event.getActionMasked()==MotionEvent.ACTION_DOWN) v.performClick();
+            return true;
+        });
+        pause = ui.button("멈춤",INK,WHITE,this::pause);
+        pause.setContentDescription("순차 스캐닝 일시정지");
+        select.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {}
+            public void onViewDetachedFromWindow(View v) { stop(); }
+        });
+    }
+
+    boolean enabled() { return prefs.getBoolean(ENABLED,false); }
+    boolean running() { return running; }
+    TextView button() { return select; }
+    TextView pauseButton() { return pause; }
+    void add(TextView target) { targets.add(target); }
+
+    void reset() {
+        stop();
+        targets.clear();
+    }
+
+    void stop() {
+        timer.removeCallbacks(tick);
+        clear();
+        index = 0;
+        running = false;
+        label("시작");
+    }
+
+    private void label(String text) {
+        select.setText(text);
+        select.setContentDescription("순차 스캐닝 " + text);
+    }
+
+    private void pause() {
+        if (!running) return;
+        timer.removeCallbacks(tick);
+        running = false;
+        if (targets.get(index)==pause) {
+            clear();
+            index = 0;
+        }
+        label("계속");
+    }
+
+    void start() {
+        if (!enabled() || targets.isEmpty()) return;
+        running = true;
+        highlight();
+    }
+
+    void press() {
+        long now = SystemClock.uptimeMillis();
+        if (now-lastPress < 300 || targets.isEmpty()) return;
+        lastPress = now;
+        if (!running) { start(); return; }
+        TextView target = targets.get(index);
+        timer.removeCallbacks(tick);
+        // Grid actions rebuild the list, pause stops it, and delete restarts it.
+        target.performClick();
+    }
+
+    private void clear() {
+        if (targets.isEmpty()) return;
+        TextView t = targets.get(index);
+        t.setForeground(null);
+        t.setSelected(false);
+    }
+
+    private void highlight() {
+        TextView target = targets.get(index);
+        target.setSelected(true);
+        target.setForeground(new Marker(ui.dp(1)));
+        CharSequence name = target.getContentDescription();
+        if (name==null) name = target.getText();
+        select.setText("선택");
+        select.setContentDescription("선택, " + name);
+        reveal(target);
+        timer.removeCallbacks(tick);
+        timer.postDelayed(tick,prefs.getInt(INTERVAL,1500));
+    }
+
+    private void reveal(TextView target) {
+        if (target.getParent()==select.getParent()) return;
+        if (!target.isLaidOut()) {
+            target.post(() -> {
+                if (target.isSelected() && target.isLaidOut()) reveal(target);
+            });
+            return;
+        }
+        View row = (View)target.getParent();
+        int y = viewport.getScrollY();
+        if (row.getTop()<y) viewport.scrollTo(0,row.getTop());
+        else if (row.getBottom()>y+viewport.getHeight())
+            viewport.scrollTo(0,row.getBottom()-viewport.getHeight());
+    }
+
+    private static final class Marker extends Drawable {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float d;
+        Marker(float unit) { d = unit; }
+        @Override public void draw(Canvas canvas) {
+            RectF r = new RectF(getBounds());
+            r.inset(3*d,3*d);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(0xff392d00);
+            paint.setStrokeWidth(6*d);
+            canvas.drawRoundRect(r,12*d,12*d,paint);
+            paint.setColor(0xffffdf00);
+            paint.setStrokeWidth(4*d);
+            canvas.drawRoundRect(r,12*d,12*d,paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(10*d,10*d,8*d,paint);
+            paint.setColor(0xff211900);
+            Path arrow = new Path();
+            arrow.moveTo(8*d,6*d);
+            arrow.lineTo(14*d,10*d);
+            arrow.lineTo(8*d,14*d);
+            arrow.close();
+            canvas.drawPath(arrow,paint);
+        }
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+}

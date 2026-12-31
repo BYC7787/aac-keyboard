@@ -4,6 +4,7 @@ import android.content.SharedPreferences;
 import android.inputmethodservice.InputMethodService;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.KeyEvent;
 import android.view.inputmethod.*;
 import android.widget.*;
 import static kr.aac.board.Ui.*;
@@ -16,6 +17,17 @@ public final class PictureKeyboard extends InputMethodService {
     private Ui ui;
     private Photos photos;
     private boolean compact;
+    private LinearLayout bar;
+    private TextView picker, delete;
+    private ScanController scan;
+    private SharedPreferences options;
+    private final java.util.HashSet<Integer> held = new java.util.HashSet<>();
+    private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (p,k) -> {
+        if (scan!=null && isInputViewShown()) {
+            scan.stop();
+            home();
+        }
+    };
 
     // Setup and the IME share a process, including while the practice field is open.
     private final SharedPreferences.OnSharedPreferenceChangeListener styleChanged = (prefs,key) -> {
@@ -27,11 +39,51 @@ public final class PictureKeyboard extends InputMethodService {
         photos = new Photos(this);
         cards = photos.readCards();
         photos.listen(styleChanged);
+        options = getSharedPreferences("input_mode",MODE_PRIVATE);
+        options.registerOnSharedPreferenceChangeListener(settingsChanged);
     }
 
     @Override public void onDestroy() {
+        if (scan!=null) scan.reset();
+        options.unregisterOnSharedPreferenceChangeListener(settingsChanged);
         photos.stopListening(styleChanged);
         super.onDestroy();
+    }
+
+    @Override public boolean onEvaluateInputViewShown() {
+        return (options!=null && options.getBoolean(ScanController.ENABLED,false))
+                || super.onEvaluateInputViewShown();
+    }
+
+    @Override public void onFinishInputView(boolean finishing) {
+        if (scan!=null) scan.stop();
+        super.onFinishInputView(finishing);
+    }
+
+    @Override public void onFinishInput() {
+        if (scan!=null) scan.stop();
+        super.onFinishInput();
+    }
+
+    @Override public void onWindowHidden() {
+        if (scan!=null) scan.stop();
+        super.onWindowHidden();
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent event) {
+        if (held.contains(code) && event.getRepeatCount()>0) return true;
+        if (scan!=null && scan.enabled() && isInputViewShown() && scan.button().isShown()
+                && event.hasNoModifiers() && (code==KeyEvent.KEYCODE_ENTER
+                || code==KeyEvent.KEYCODE_SPACE || code==KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            held.add(code);
+            if (event.getRepeatCount()==0) scan.press();
+            return true;
+        }
+        return super.onKeyDown(code,event);
+    }
+
+    @Override public boolean onKeyUp(int code, KeyEvent event) {
+        return held.remove(code) || super.onKeyUp(code,event);
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -44,6 +96,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public View onCreateInputView() {
+        if (scan!=null) scan.reset();
         ui = new Ui(this);
         compact = getResources().getConfiguration().screenHeightDp < 480;
         LinearLayout board = ui.column();
@@ -69,16 +122,21 @@ public final class PictureKeyboard extends InputMethodService {
                 return insets;
             });
         }
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setBaselineAligned(false);
         board.addView(bar);
         title = ui.button("", BLUE, WHITE, this::home);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        addKey(bar,title,48,2);
-        addKey(bar,ui.button("키보드", INK, WHITE,
-            () -> getSystemService(InputMethodManager.class).showInputMethodPicker()),48,1);
-        addKey(bar,ui.button("지우기", INK, WHITE, this::erase),48,1);
+        picker = ui.button("키보드", INK, WHITE,() -> {
+            scan.stop();
+            getSystemService(InputMethodManager.class).showInputMethodPicker();
+        });
+        delete = ui.button("지우기", INK, WHITE,() -> {
+            erase();
+            if (scan.running()) refresh();
+        });
         scroll = new ScrollView(this);
+        scan = new ScanController(ui,options,scroll);
         grid = ui.column();
         scroll.addView(grid);
         int height = getResources().getConfiguration().screenHeightDp;
@@ -92,7 +150,7 @@ public final class PictureKeyboard extends InputMethodService {
         super.onStartInputView(info,restarting);
         if (title != null) {
             if (restarting) refresh();
-            else home();
+            else { scan.stop(); home(); }
         }
     }
 
@@ -117,6 +175,34 @@ public final class PictureKeyboard extends InputMethodService {
         ui.surface(title,first ? 0xffedf1f6 : BLUE);
         title.setClickable(!first);
         title.setFocusable(!first);
+        boolean resume = scan.running();
+        scan.reset();
+        bar.removeAllViews();
+        boolean scanning = scan.enabled();
+        if (scanning) {
+            addKey(bar,scan.button(),48,1.45f);
+            if (!first) {
+                title.setText("뒤로");
+                title.setContentDescription(cards.area.label + "에서 뒤로");
+                addKey(bar,title,48,1);
+            }
+            addKey(bar,scan.pauseButton(),48,1);
+        } else {
+            title.setContentDescription(null);
+            addKey(bar,title,48,2);
+        }
+        addKey(bar,picker,48,1.15f);
+        addKey(bar,delete,48,1.15f);
+        for (int i=0;i<bar.getChildCount();i++) {
+            TextView item = (TextView)bar.getChildAt(i);
+            item.setTextSize(scanning ? 15 : 16);
+            if (scanning) {
+                float width = ui.dp((getResources().getConfiguration().screenWidthDp-10)/bar.getChildCount()-8);
+                float measured = item.getPaint().measureText(item.getText().toString());
+                if (measured>width) item.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                        item.getTextSize()*width/measured);
+            }
+        }
         grid.removeAllViews();
         int columns = compact ? 6 : 4;
         int rows = Math.min(compact ? 2 : 3,(cards.visible().size()+columns-1)/columns);
@@ -150,8 +236,16 @@ public final class PictureKeyboard extends InputMethodService {
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
             key.setElevation(ui.dp(1));
+            if (scanning) scan.add(key);
         }
         scroll.scrollTo(0,0);
+        if (scanning) {
+            if (!first) scan.add(title);
+            scan.add(scan.pauseButton());
+            scan.add(delete);
+            scan.add(picker);
+            if (resume) scan.start();
+        }
     }
 
     private void choose(int index) {

@@ -59,6 +59,7 @@ public final class Setup extends Activity {
         practice.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         ui.surface(practice,MIST);
         tryIt.addView(practice,-1,-2);
+        new InputMode(ui).addTo(ui.section(page));
         new StylePicker(ui).addTo(ui.section(page));
         TextView help = ui.note("일반 자판으로 바꾸려면 그림 위의 ‘키보드’를 누르세요.");
         help.setPadding(pad,pad,pad,pad);
