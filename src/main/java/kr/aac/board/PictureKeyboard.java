@@ -12,8 +12,6 @@ public final class PictureKeyboard extends InputMethodService {
     private Cards cards;
     private LinearLayout grid;
     private ScrollView scroll;
-    private final int[] colors = {0xffe1eeff,0xffffedd7,0xffffe6ee,0xffeae6ff,
-                                  0xffdcf6ed,0xfffff4cc,0xffdff4ff,0xffe8eaff};
     private TextView title;
     private Ui ui;
     private Photos photos;
@@ -49,10 +47,30 @@ public final class PictureKeyboard extends InputMethodService {
         ui = new Ui(this);
         compact = getResources().getConfiguration().screenHeightDp < 480;
         LinearLayout board = ui.column();
-        board.setBackgroundColor(0xfff2f5fa);
+        board.setBackgroundColor(0xffedf1f6);
         int pad = ui.dp(5);
         board.setPadding(pad,pad,pad,pad);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            // The IME host may consume navigation insets before the input view sees them.
+            // Query display metrics again for a replacement view after rotation.
+            Runnable fit = () -> {
+                android.view.WindowInsets insets = getSystemService(android.view.WindowManager.class)
+                        .getCurrentWindowMetrics().getWindowInsets();
+                android.graphics.Insets nav = insets.getInsetsIgnoringVisibility(
+                        android.view.WindowInsets.Type.navigationBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                // Gesture navigation can reserve a larger IME dismissal target than its visible bar.
+                int bottom = nav.bottom == 0 ? 0 : Math.max(ui.dp(48),nav.bottom);
+                board.setPadding(pad,pad,pad,pad+bottom);
+            };
+            fit.run();
+            board.setOnApplyWindowInsetsListener((v,insets) -> {
+                fit.run();
+                return insets;
+            });
+        }
         LinearLayout bar = new LinearLayout(this);
+        bar.setBaselineAligned(false);
         board.addView(bar);
         title = ui.button("", BLUE, WHITE, this::home);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -64,7 +82,7 @@ public final class PictureKeyboard extends InputMethodService {
         grid = ui.column();
         scroll.addView(grid);
         int height = getResources().getConfiguration().screenHeightDp;
-        int panel = compact ? 128 : Math.min(282, Math.max(204, height * 38 / 100));
+        int panel = compact ? 138 : Math.min(324, Math.max(246, height * 38 / 100));
         board.addView(scroll,-1,ui.dp(panel));
         home();
         return board;
@@ -85,12 +103,23 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void refresh() {
         boolean first = cards.area == null;
-        title.setText(first ? "영역을 골라요" : "‹  " + cards.area.label + "  ·  뒤로");
+        title.setText(first ? "영역을 골라요" : "‹  뒤로   " + cards.area.label);
+        title.setTextColor(first ? BLUE : WHITE);
+        title.setGravity(android.view.Gravity.CENTER);
+        title.setPadding(0,0,0,0);
+        if (first) {
+            title.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            title.setPadding(ui.dp(8),0,0,0);
+            ui.icon(title,true);
+        } else {
+            title.setCompoundDrawables(null,null,null,null);
+        }
+        ui.surface(title,first ? 0xffedf1f6 : BLUE);
         title.setClickable(!first);
         title.setFocusable(!first);
         grid.removeAllViews();
         int columns = compact ? 6 : 4;
-        int rows = Math.min(compact ? 2 : 3, (cards.visible().size()+columns-1)/columns);
+        int rows = Math.min(compact ? 2 : 3,(cards.visible().size()+columns-1)/columns);
         int height = scroll.getLayoutParams().height / rows - ui.dp(6);
         LinearLayout row = null;
         for (int i=0;i<cards.visible().size();i++) {
@@ -107,14 +136,20 @@ public final class PictureKeyboard extends InputMethodService {
             addKey(row,key,Math.round(height/ui.context.getResources().getDisplayMetrics().density),1);
             Cards.Card card = cards.visible().get(i);
             String word = card.label;
-            key.setTextSize(compact || word.length() >= 4 ? 14 : 16);
+            key.setTextSize(compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
-            int size = Math.min(ui.dp(Math.min(72,width-12)),height - key.getLineHeight() - ui.dp(10));
+            float measured = key.getPaint().measureText(word);
+            int available = ui.dp(width-10);
+            if (measured > available) {
+                key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                        key.getTextSize()*available/measured);
+            }
+            int size = Math.min(ui.dp(Math.min(78,width-12)),height - key.getLineHeight() - ui.dp(12));
             key.setPadding(0,ui.dp(5),0,ui.dp(2));
             key.setCompoundDrawablePadding(ui.dp(2));
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
-            ui.surface(key, first ? colors[i % colors.length] : WHITE);
+            key.setElevation(ui.dp(1));
         }
         scroll.scrollTo(0,0);
     }

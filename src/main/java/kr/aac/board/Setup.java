@@ -2,6 +2,8 @@ package kr.aac.board;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Insets;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.*;
@@ -10,64 +12,108 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private TextView enable, select;
+    private TextView action, status;
     private InputMethodManager keyboard;
+    private boolean enabled;
+    private Ui ui;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        Ui ui = new Ui(this);
+        ui = new Ui(this);
         keyboard = getSystemService(InputMethodManager.class);
+        FrameLayout viewport = new FrameLayout(this);
+        viewport.setBackgroundColor(MIST);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xfff4f7fc);
-        scroll.setOnApplyWindowInsetsListener((v,insets) -> {
-            v.setPadding(0,insets.getSystemWindowInsetTop(),0,insets.getSystemWindowInsetBottom());
-            return insets;
-        });
+        viewport.addView(scroll);
         LinearLayout page = ui.column();
-        int pad = ui.dp(22);
+        int pad = ui.dp(16);
         page.setPadding(pad,pad,pad,pad);
         scroll.addView(page);
-        page.addView(ui.label("그림키보드",16,BLUE));
-        page.addView(ui.label("그림으로 말해 볼까요?",27,INK),-1,ui.dp(68));
-        TextView intro = ui.label("처음 한 번만 설정하면 다른 앱에서도\n입력창을 눌러 그림을 고를 수 있어요.",16,0xff53647d);
-        intro.setLineSpacing(ui.dp(3),1);
-        page.addView(intro);
-        page.addView(new Space(this),-1,pad);
-        enable = ui.button("", BLUE, WHITE, () ->
-            startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        select = ui.button("2   그림키보드 선택하기", WHITE, BLUE, keyboard::showInputMethodPicker);
-        page.addView(enable,-1,ui.dp(60));
-        page.addView(new Space(this),-1,ui.dp(10));
-        page.addView(select,-1,ui.dp(60));
-        page.addView(new Space(this),-1,ui.dp(36));
-        new StylePicker(ui).addTo(page);
-        page.addView(new Space(this),-1,ui.dp(26));
-        page.addView(ui.label("직접 해 보기",21,INK));
-        page.addView(ui.label("아래를 누르고  음식 → 물  순서로 골라 보세요.",15,0xff52637c),-1,ui.dp(56));
+        TextView heading = ui.label("그림키보드",27,INK);
+        heading.setPadding(ui.dp(5),ui.dp(6),0,ui.dp(8));
+        page.addView(heading);
+
+        LinearLayout start = ui.section(page);
+        status = ui.label("",18,INK);
+        start.addView(status);
+        ui.gap(start,12);
+        action = ui.button("",WHITE,BLUE,() -> {
+            if (enabled) keyboard.showInputMethodPicker();
+            else startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+        });
+        start.addView(action,-1,-2);
+
+        LinearLayout tryIt = ui.section(page);
+        tryIt.addView(ui.sectionTitle("직접 써 보기",false));
+        tryIt.addView(ui.note("아래 칸을 누르고 음식 → 물을 골라 보세요."));
         EditText practice = new EditText(this);
+        practice.setId(android.R.id.edit);
         practice.setHint("여기를 눌러 보세요");
-        practice.setHintTextColor(0xff697990);
+        practice.setHintTextColor(MUTED);
         practice.setTextColor(INK);
-        practice.setTextSize(20);
-        practice.setPadding(pad,pad,pad,pad);
-        practice.setMinLines(2);
-        practice.setGravity(Gravity.TOP);
-        ui.surface(practice,WHITE);
-        page.addView(practice);
-        page.addView(new Space(this),-1,pad);
-        page.addView(ui.label("원래 자판으로 돌아가려면 그림 위의 ‘키보드’를 누르세요.",14,0xff53647d));
+        practice.setTextSize(19);
+        practice.setPadding(pad,ui.dp(12),pad,ui.dp(12));
+        practice.setMinHeight(ui.dp(56));
+        practice.setMaxLines(3);
+        practice.setGravity(Gravity.CENTER_VERTICAL);
+        practice.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        ui.surface(practice,MIST);
+        tryIt.addView(practice,-1,-2);
+        new StylePicker(ui).addTo(ui.section(page));
+        TextView help = ui.note("일반 자판으로 바꾸려면 그림 위의 ‘키보드’를 누르세요.");
+        help.setPadding(pad,pad,pad,pad);
+        page.addView(help);
+
+        // Shrink the actual scrolling viewport, so focus scrolling sees the keyboard.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            viewport.setOnApplyWindowInsetsListener((v,insets) -> {
+                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                return insets;
+            });
+        }
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (practice.hasFocus() && b-t != ob-ot) {
+                scroll.post(() -> {
+                    if (!practice.hasFocus()) return;
+                    int y = tryIt.getTop() + practice.getTop();
+                    scroll.scrollTo(0,Math.max(0,y-(scroll.getHeight()-practice.getHeight())/2));
+                });
+            }
+        });
         page.setFocusableInTouchMode(true);
-        setContentView(scroll);
+        setContentView(viewport);
         page.requestFocus();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        boolean enabled = false;
-        for (InputMethodInfo method : keyboard.getEnabledInputMethodList())
-            if (method.getPackageName().equals(getPackageName())) enabled = true;
-        enable.setText(enabled ? "✓   그림키보드가 켜져 있어요" : "1   설정에서 그림키보드 켜기");
-        select.setEnabled(enabled);
-        select.setAlpha(enabled ? 1 : 0.55f);
+        updateStatus();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) updateStatus();
+    }
+
+    private void updateStatus() {
+        enabled = false;
+        String current = Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        boolean active = false;
+        for (InputMethodInfo method : keyboard.getEnabledInputMethodList()) {
+            if (method.getPackageName().equals(getPackageName())) {
+                enabled = true;
+                active = method.getId().equals(current);
+            }
+        }
+        status.setText(active ? "✓  그림키보드를 쓰고 있어요" :
+                enabled ? "2단계   사용할 키보드를 골라요" : "1단계   그림키보드를 켜요");
+        status.setTextColor(active ? BLUE : INK);
+        action.setText(active ? "다른 키보드 선택하기" :
+                enabled ? "그림키보드 선택하기" : "설정에서 그림키보드 켜기");
+        action.setTextColor(active ? BLUE : WHITE);
+        ui.surface(action,active ? TINT : BLUE);
     }
 }

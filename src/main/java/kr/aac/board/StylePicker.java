@@ -20,18 +20,16 @@ final class StylePicker {
     }
 
     void addTo(LinearLayout page) {
-        page.addView(ui.label("카드는 어떻게 볼까요?",20,INK));
-        TextView note = ui.label("기본 모양을 고르세요. 실사는 AI로 만든 이미지예요.",14,0xff51617a);
-        note.setPadding(0,ui.dp(6),0,ui.dp(12));
-        page.addView(note);
+        page.addView(ui.sectionTitle("카드 모양",true));
+        page.addView(ui.note("기본 모양을 골라요. 실사는 AI로 만든 이미지예요."));
         page.addView(options(null,null));
         page.addView(new Space(ui.context),-1,ui.dp(8));
-        page.addView(ui.button("카드마다 다르게 고르기  ›",BLUE,WHITE,this::areas),-1,ui.dp(48));
+        page.addView(ui.button("카드마다 다르게 고르기  ›",BLUE,TINT,this::areas),-1,-2);
     }
 
     private LinearLayout options(Cards.Card card, Runnable updated) {
         boolean global = card == null;
-        Cards.Card sample = global ? cards.areas.get(1).children.get(0) : card;
+        Cards.Card sample = global ? cards.areas.get(Math.min(1,cards.areas.size()-1)).children.get(0) : card;
         LinearLayout row = new LinearLayout(ui.context);
         row.setBaselineAligned(false);
         String selected = global ? photos.base() : photos.style(sample);
@@ -46,7 +44,7 @@ final class StylePicker {
                         TextView option = (TextView) row.getChildAt(j);
                         boolean chosen = style.equals(STYLES[j]);
                         mark(option,chosen);
-                        photos.show(option,sample,STYLES[j],ui.dp(58),(chosen ? "✓ " : "") + LABELS[j]);
+                        photos.show(option,sample,STYLES[j],ui.dp(46),(chosen ? "✓ " : "") + LABELS[j]);
                     }
                 } else {
                     photos.setOverride(card,style);
@@ -57,10 +55,10 @@ final class StylePicker {
             key.setIncludeFontPadding(false);
             key.setPadding(0,ui.dp(9),0,ui.dp(6));
             key.setCompoundDrawablePadding(ui.dp(4));
-            photos.show(key,sample,style,ui.dp(58),(active ? "✓ " : "") + name);
+            photos.show(key,sample,style,ui.dp(46),(active ? "✓ " : "") + name);
             key.setContentDescription(name);
             mark(key,active);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,ui.dp(106),1);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,-2,1);
             params.setMargins(ui.dp(2),0,ui.dp(2),0);
             row.addView(key,params);
         }
@@ -69,8 +67,8 @@ final class StylePicker {
 
     private void mark(TextView key, boolean active) {
         key.setSelected(active);
-        key.setTextColor(active ? WHITE : INK);
-        ui.surface(key,active ? BLUE : WHITE);
+        key.setTextColor(active ? BLUE : INK);
+        ui.surface(key,active ? TINT : MIST);
     }
 
     private void areas() {
