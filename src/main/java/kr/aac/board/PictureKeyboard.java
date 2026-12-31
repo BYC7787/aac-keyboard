@@ -82,10 +82,9 @@ public final class PictureKeyboard extends InputMethodService {
     @Override public boolean onKeyDown(int code, KeyEvent event) {
         if (held.contains(code) && event.getRepeatCount()>0) return true;
         if (scan!=null && scan.enabled() && isInputViewShown() && scan.button().isShown()
-                && event.hasNoModifiers() && (code==KeyEvent.KEYCODE_ENTER
-                || code==KeyEvent.KEYCODE_SPACE || code==KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                && event.hasNoModifiers() && scan.handles(code)) {
             held.add(code);
-            if (event.getRepeatCount()==0) scan.press();
+            if (event.getRepeatCount()==0) scan.input(code);
             return true;
         }
         return super.onKeyDown(code,event);
@@ -203,13 +202,14 @@ public final class PictureKeyboard extends InputMethodService {
         int start=page*capacity;
         int end=paged ? Math.min(start+capacity,count) : count;
         if (scanning) {
-            addKey(bar,scan.button(),48,1.45f);
+            if (scan.manual()) addKey(bar,ui.button("다음",BLUE,TINT,scan::next),48,1);
+            addKey(bar,scan.button(),48,scan.manual() ? 1 : 1.45f);
             if (!first) {
                 title.setText("뒤로");
                 title.setContentDescription(cards.area.label + "에서 뒤로");
                 addKey(bar,title,48,1);
             }
-            addKey(bar,scan.pauseButton(),48,1);
+            if (!scan.manual()) addKey(bar,scan.pauseButton(),48,1);
         } else {
             title.setContentDescription(first ? null : cards.area.label+"에서 뒤로");
             if (!first) {
@@ -273,10 +273,10 @@ public final class PictureKeyboard extends InputMethodService {
         scroll.scrollTo(0,0);
         if (scanning) {
             if (!first) scan.add(title);
-            scan.add(scan.pauseButton());
+            if (!scan.manual()) scan.add(scan.pauseButton());
             scan.add(delete);
             scan.add(picker);
-            if (resume) scan.start();
+            if (resume || scan.manual()) scan.start();
         }
     }
 

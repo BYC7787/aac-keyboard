@@ -12,6 +12,30 @@ import static kr.aac.board.Ui.*;
 /** One switch, one scheduled callback and one visible target at a time. */
 final class ScanController {
     static final String ENABLED = "scan", INTERVAL = "scan_ms";
+    static final int[] CODES={KeyEvent.KEYCODE_SPACE,KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B};
+    static final String[] KEYS={"Space","Enter","오른쪽 방향","가운데 버튼","왼쪽 방향","게임패드 A","게임패드 B"};
+    static int code(SharedPreferences p,boolean move) {
+        return p.getInt(move ? "moveKey" : "pickKey",move ? KeyEvent.KEYCODE_SPACE : KeyEvent.KEYCODE_ENTER);
+    }
+    boolean manual() { return prefs.getBoolean("manual",false); }
+    boolean handles(int code) {
+        return manual() ? code==code(prefs,true) || code==code(prefs,false)
+                : code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER || code==KeyEvent.KEYCODE_SPACE;
+    }
+    void input(int code) {
+        if (manual() && code==code(prefs,true)) next(); else press();
+    }
+    private long lastNext=-1000;
+    void next() {
+        if (!manual() || targets.isEmpty()) return;
+        long now=SystemClock.uptimeMillis();
+        if (now-lastNext<180) return;
+        lastNext=now;
+        if (!running) start(); else tick.run();
+    }
+
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final ArrayList<TextView> targets = new ArrayList<>();
     private final SharedPreferences prefs;
@@ -63,7 +87,7 @@ final class ScanController {
         clear();
         index = 0;
         running = false;
-        label("시작");
+        label(manual() ? "선택" : "시작");
     }
 
     private void label(String text) {
@@ -92,7 +116,7 @@ final class ScanController {
         long now = SystemClock.uptimeMillis();
         if (now-lastPress < 300 || targets.isEmpty()) return;
         lastPress = now;
-        if (!running) { start(); return; }
+        if (!running) { start(); if (!manual()) return; }
         TextView target = targets.get(index);
         timer.removeCallbacks(tick);
         // Grid actions rebuild the list, pause stops it, and delete restarts it.
@@ -116,7 +140,7 @@ final class ScanController {
         select.setContentDescription("선택, " + name);
         reveal(target);
         timer.removeCallbacks(tick);
-        timer.postDelayed(tick,prefs.getInt(INTERVAL,1500));
+        if (!manual()) timer.postDelayed(tick,prefs.getInt(INTERVAL,1500));
     }
 
     private void reveal(TextView target) {

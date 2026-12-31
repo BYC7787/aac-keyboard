@@ -183,6 +183,23 @@ public final class Setup extends Activity {
                     button("확인",()->show(MODE));
                     break;
                 }
+                if (mode.current()==1) {
+                    heading("어떻게 이동할까요?");
+                    boolean manual=mode.prefs.getBoolean("manual",false);
+                    toggle("스위치 두 개","하나는 다음으로, 하나는 선택에 써요.","manual");
+                    if (manual) {
+                        keyOption(true);
+                        keyOption(false);
+                    } else {
+                        row("이동 간격","시작과 선택에 같은 버튼을 써요.",InputMode.SPEEDS[mode.speed()],false,()->
+                            new android.app.AlertDialog.Builder(this).setTitle("이동 간격")
+                            .setSingleChoiceItems(InputMode.SPEEDS,mode.speed(),(d,i)->{
+                                mode.speed(i); d.dismiss(); show(DETAIL);
+                            }).setNegativeButton("취소",null).show());
+                    }
+                    button("확인",()->show(MODE));
+                    break;
+                }
                 boolean scan=mode.current()==1;
                 heading(scan ? "몇 초마다 옮길까요?" : "얼마나 밀까요?");
                 note(scan ? "천천히 고르려면 3초부터 시작해 보세요." : "손을 조금만 움직이려면 짧게 밀기를 골라요.");
@@ -241,6 +258,24 @@ public final class Setup extends Activity {
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void keyOption(boolean move) {
+        String title=move ? "다음 키" : "선택 키";
+        int code=ScanController.code(mode.prefs,move);
+        int i=0;
+        while (i<ScanController.CODES.length && code!=ScanController.CODES[i]) i++;
+        row(title,null,ScanController.KEYS[i],false,()->{
+            new android.app.AlertDialog.Builder(this).setTitle(title)
+                .setItems(ScanController.KEYS,(d,index)->{
+                    int newCode=ScanController.CODES[index];
+                    SharedPreferences.Editor settings=mode.prefs.edit();
+                    if (newCode==ScanController.code(mode.prefs,!move))
+                        settings.putInt(move ? "pickKey" : "moveKey",code);
+                    settings.putInt(move ? "moveKey" : "pickKey",newCode).apply();
+                    show(DETAIL);
+                }).setNegativeButton("취소",null).show();
+        });
     }
 
     private void toggle(String title,String desc,String key) {
