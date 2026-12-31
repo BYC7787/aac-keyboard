@@ -187,6 +187,7 @@ public final class Setup extends Activity {
                     heading("어떻게 이동할까요?");
                     boolean manual=mode.prefs.getBoolean("manual",false);
                     toggle("스위치 두 개","하나는 다음으로, 하나는 선택에 써요.","manual");
+                    toggle("줄부터 고르기","줄을 먼저 고른 다음 그 안에서 그림을 골라요.","rows");
                     if (manual) {
                         keyOption(true);
                         keyOption(false);

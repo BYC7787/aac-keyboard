@@ -209,6 +209,7 @@ public final class PictureKeyboard extends InputMethodService {
                 title.setContentDescription(cards.area.label + "에서 뒤로");
                 addKey(bar,title,48,1);
             }
+            if (scan.rows()) addKey(bar,scan.cancelButton(),48,1);
             if (!scan.manual()) addKey(bar,scan.pauseButton(),48,1);
         } else {
             title.setContentDescription(first ? null : cards.area.label+"에서 뒤로");

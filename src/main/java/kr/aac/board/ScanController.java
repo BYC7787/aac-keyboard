@@ -42,13 +42,39 @@ final class ScanController {
     private final Ui ui;
     private final TextView select, pause;
     private final ScrollView viewport;
-    private int index;
+    private int index, rowStart=-1, rowEnd;
+    private boolean cancelling;
+    private final TextView cancel;
+    TextView cancelButton() { return cancel; }
+    boolean rows() { return prefs.getBoolean("rows",false); }
+
+    private int endOfRow(int from) {
+        int end=from+1;
+        while (end<targets.size() && targets.get(end).getParent()==targets.get(from).getParent()) end++;
+        return end;
+    }
+    private boolean group() {
+        return rows() && rowStart<0 && targets.get(index).getParent()!=select.getParent();
+    }
+    private void leaveRow() {
+        clear();
+        timer.removeCallbacks(tick);
+        if (rowStart>=0) index=rowStart;
+        rowStart=-1;
+        cancelling=false;
+        cancel.setVisibility(View.GONE);
+        if (running) highlight();
+    }
     private boolean running;
     private long lastPress = -1000;
     private final Runnable tick = () -> {
         if (!running || !button().isShown()) { stop(); return; }
         clear();
-        index = (index+1)%targets.size();
+        if (rowStart>=0) {
+            if (cancelling) { cancelling=false; index=rowStart; }
+            else if (index+1==rowEnd) cancelling=true;
+            else index++;
+        } else index = (group() ? endOfRow(index) : index+1)%targets.size();
         highlight();
     };
 
@@ -63,6 +89,9 @@ final class ScanController {
             if (event.getActionMasked()==MotionEvent.ACTION_DOWN) v.performClick();
             return true;
         });
+        cancel = ui.button("취소",BLUE,TINT,this::leaveRow);
+        cancel.setContentDescription("줄 선택 취소");
+        cancel.setVisibility(View.GONE);
         pause = ui.button("멈춤",INK,WHITE,this::pause);
         pause.setContentDescription("순차 스캐닝 일시정지");
         select.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -86,6 +115,9 @@ final class ScanController {
         timer.removeCallbacks(tick);
         clear();
         index = 0;
+        rowStart=-1;
+        cancelling=false;
+        cancel.setVisibility(View.GONE);
         running = false;
         label(manual() ? "선택" : "시작");
     }
@@ -117,6 +149,15 @@ final class ScanController {
         if (now-lastPress < 300 || targets.isEmpty()) return;
         lastPress = now;
         if (!running) { start(); if (!manual()) return; }
+        if (cancelling) { leaveRow(); return; }
+        if (group()) {
+            clear();
+            rowStart=index;
+            rowEnd=endOfRow(index);
+            cancel.setVisibility(View.VISIBLE);
+            highlight();
+            return;
+        }
         TextView target = targets.get(index);
         timer.removeCallbacks(tick);
         // Grid actions rebuild the list, pause stops it, and delete restarts it.
@@ -125,16 +166,24 @@ final class ScanController {
 
     private void clear() {
         if (targets.isEmpty()) return;
-        TextView t = targets.get(index);
-        t.setForeground(null);
-        t.setSelected(false);
+        int end=group() ? endOfRow(index) : index+1;
+        for (int i=index;i<end;i++) {
+            TextView t=cancelling ? cancel : targets.get(i);
+            t.setForeground(null);
+            t.setSelected(false);
+        }
     }
 
     private void highlight() {
-        TextView target = targets.get(index);
-        target.setSelected(true);
-        target.setForeground(new Marker(ui.dp(1)));
-        CharSequence name = target.getContentDescription();
+        TextView target = cancelling ? cancel : targets.get(index);
+        int end=group() ? endOfRow(index) : index+1;
+        for (int i=index;i<end;i++) {
+            TextView t=cancelling ? cancel : targets.get(i);
+            t.setSelected(true);
+            t.setForeground(new Marker(ui.dp(1)));
+        }
+        CharSequence name = group() ? (((ViewGroup)target.getParent().getParent())
+                .indexOfChild((View)target.getParent())+1)+"번째 줄" : target.getContentDescription();
         if (name==null) name = target.getText();
         select.setText("선택");
         select.setContentDescription("선택, " + name);
