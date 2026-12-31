@@ -18,6 +18,7 @@ public final class Setup extends Activity {
         Ui ui = new Ui(this);
         keyboard = getSystemService(InputMethodManager.class);
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xfff4f7fc);
         scroll.setOnApplyWindowInsetsListener((v,insets) -> {
             v.setPadding(0,insets.getSystemWindowInsetTop(),0,insets.getSystemWindowInsetBottom());
             return insets;

@@ -38,3 +38,16 @@ JDK 17과 Android SDK 36에서 `./gradlew assembleDebug`로 시험용 APK를 만
 javac -d build/cardtest src/main/java/kr/aac/board/Cards.java tests/CardTest.java
 java -cp build/cardtest kr.aac.board.CardTest
 ```
+
+## 클라우드 안드로이드 테스트
+
+0.1.1에서 연습 칸이 열릴 때 배경에 이전 화면이 남던 문제를 수정했습니다. Android 8.1 가상 기기(540×960)에서 홈 검색창으로 열어 음식 → 물 입력을 확인했습니다. 기기와 테스트 데이터는 작업마다 달라질 수 있습니다.
+
+클라우드의 저장소 루트에서 다음 순서로 실행합니다. 하드웨어 가속이 없어 첫 부팅과 설치에 몇 분이 걸립니다. 설치는 기존 Android SDK 라이선스 동의와 클라우드 도구 경로를 전제로 합니다.
+
+1. `bash tests/cloud-android.sh install`로 에뮬레이터와 시스템 이미지를 준비합니다.
+2. `bash tests/cloud-android.sh start`로 화면 없는 전용 기기를 실행합니다. 이미 실행 중이면 생략합니다.
+3. 다른 셸에서 `source /workspace/.aac-dev/activate.sh` 후 `gradle --offline assembleDebug`로 빌드합니다.
+4. `bash tests/cloud-android.sh load`로 기기가 준비되면 설치하고 기본 키보드를 바꿉니다. 대상은 aac27 가상 기기입니다.
+5. 연습 칸과 홈 검색창에서 각각 음식 → 물을 누릅니다. 글자와 공백 입력, 영역 목록 복귀를 확인합니다. 검색은 전송하지 않습니다.
+6. 가상 기기 제어 시 `export HOME=/workspace/.aac-dev/virtual ANDROID_SERIAL=emulator-5562` 후 `adb emu screenrecord screenshot /tmp/check.png`로 화면을 확인합니다. 종료는 `adb emu kill`입니다.
