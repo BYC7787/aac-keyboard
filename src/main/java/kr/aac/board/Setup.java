@@ -167,13 +167,22 @@ public final class Setup extends Activity {
                         show(MODE);
                     });
                 }
-                if (mode.current()!=0) {
+                {
                     space(16);
-                    row(mode.current()==1 ? "이동 간격" : "미는 거리",null,detail(),false,()->show(DETAIL));
+                    row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,mode.current()==2 ? detail() : "",false,()->show(DETAIL));
                 }
                 button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
                 break;
             case DETAIL:
+                if (mode.current()==0) {
+                    heading("터치를 어떻게 할까요?");
+                    toggle("떼는 곳에서 선택","누른 채 다른 그림으로 옮겨 보세요. 그림 밖에서 떼면 취소돼요.","slide");
+                    duration("누르고 있을 시간","마지막 그림에서 이 시간만큼 머문 뒤 떼세요.","hold");
+                    duration("다음 터치까지 쉬는 시간","입력 직후 다시 눌리는 걸 막아요.","block");
+                    toggle("큰 카드","한 화면에 여섯 장씩 보여요.","large");
+                    button("확인",()->show(MODE));
+                    break;
+                }
                 boolean scan=mode.current()==1;
                 heading(scan ? "몇 초마다 옮길까요?" : "얼마나 밀까요?");
                 note(scan ? "천천히 고르려면 3초부터 시작해 보세요." : "손을 조금만 움직이려면 짧게 밀기를 골라요.");
@@ -232,6 +241,27 @@ public final class Setup extends Activity {
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void toggle(String title,String desc,String key) {
+        boolean on=mode.prefs.getBoolean(key,false);
+        row(title,desc,on ? "켬" : "끔",on,()->{
+            mode.prefs.edit().putBoolean(key,!on).apply();
+            show(DETAIL);
+        });
+    }
+
+    private void duration(String title,String desc,String key) {
+        int[] ms={0,300,500,1000,1500};
+        String[] labels={"없음","0.3초","0.5초","1초","1.5초"};
+        int index=java.util.Arrays.binarySearch(ms,mode.prefs.getInt(key,0));
+        row(title,desc,labels[Math.max(0,index)],false,()->
+            new android.app.AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(labels,index,(d,i)->{
+                    mode.prefs.edit().putInt(key,ms[i]).apply();
+                    d.dismiss();
+                    show(DETAIL);
+                }).setNegativeButton("취소",null).show());
     }
 
     private String detail() {

@@ -7,7 +7,7 @@ final class InputMode {
     static final String[] INFO = {"원하는 그림을 손으로 눌러요.","노란 테두리가 오면 버튼 하나로 골라요.","원하는 방향으로 밀고 손을 떼요."};
     static final int[] DELAYS = {1000,1500,2000,3000};
     static final String[] SPEEDS = {"1초","1.5초","2초","3초"};
-    private final SharedPreferences prefs;
+    final SharedPreferences prefs;
 
     InputMode(Context context) {
         prefs = context.getSharedPreferences("input_mode",Context.MODE_PRIVATE);

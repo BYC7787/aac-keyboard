@@ -22,6 +22,7 @@ public final class PictureKeyboard extends InputMethodService {
     private int page, areaPage;
     private TextView picker, delete;
     private ScanController scan;
+    private TouchAccess touch;
     private SharedPreferences options;
     private final java.util.HashSet<Integer> held = new java.util.HashSet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (p,k) -> {
@@ -58,18 +59,21 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishing) {
+        if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onFinishInputView(finishing);
     }
 
     @Override public void onFinishInput() {
+        if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onFinishInput();
     }
 
     @Override public void onWindowHidden() {
+        if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onWindowHidden();
@@ -144,6 +148,7 @@ public final class PictureKeyboard extends InputMethodService {
         scroll = new ScrollView(this);
         scan = new ScanController(ui,options,scroll);
         grid = ui.column();
+        touch = new TouchAccess(ui,grid,options);
         scroll.addView(grid);
         int height = getResources().getConfiguration().screenHeightDp;
         int panel = compact ? 138 : Math.min(324, Math.max(246, height * 38 / 100));
@@ -167,6 +172,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     private void refresh() {
+        touch.cancel();
         boolean first = cards.area == null;
         title.setText(first ? "" : "‹  "+cards.area.label);
         title.setTextColor(BLUE);
@@ -187,6 +193,15 @@ public final class PictureKeyboard extends InputMethodService {
             return;
         }
         boolean scanning = scan.enabled();
+        boolean large=!scanning && options.getBoolean("large",false);
+        boolean slide=!scanning && options.getBoolean("slide",false);
+        int capacity=large ? 6 : 12;
+        int count=cards.visible().size();
+        boolean paged=(slide || large) && count>capacity;
+        int pages=(count+capacity-1)/capacity;
+        if (!paged || page>=pages) page=0;
+        int start=page*capacity;
+        int end=paged ? Math.min(start+capacity,count) : count;
         if (scanning) {
             addKey(bar,scan.button(),48,1.45f);
             if (!first) {
@@ -197,7 +212,14 @@ public final class PictureKeyboard extends InputMethodService {
             addKey(bar,scan.pauseButton(),48,1);
         } else {
             title.setContentDescription(first ? null : cards.area.label+"에서 뒤로");
-            if (!first) addKey(bar,title,48,1.4f);
+            if (!first) {
+                if (paged) title.setText("‹ 뒤로");
+                addKey(bar,title,48,1.2f);
+            }
+            if (paged) addKey(bar,ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,()->{
+                page=(page+1)%pages;
+                refresh();
+            }),48,1.65f);
         }
         addKey(bar,picker,48,1.15f);
         addKey(bar,delete,48,1.15f);
@@ -212,11 +234,11 @@ public final class PictureKeyboard extends InputMethodService {
             }
         }
         grid.removeAllViews();
-        int columns = compact ? 6 : 4;
-        int rows = Math.min(compact ? 2 : 3,(cards.visible().size()+columns-1)/columns);
+        int columns = large ? 3 : compact ? 6 : 4;
+        int rows = Math.min(compact || large ? 2 : 3,(end-start+columns-1)/columns);
         int height = scroll.getLayoutParams().height / rows - ui.dp(4);
         LinearLayout row = null;
-        for (int i=0;i<cards.visible().size();i++) {
+        for (int i=start;i<end;i++) {
             if (i % columns == 0) {
                 row = new LinearLayout(this);
                 row.setWeightSum(columns);
@@ -238,13 +260,15 @@ public final class PictureKeyboard extends InputMethodService {
                 key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
                         key.getTextSize()*available/measured);
             }
-            int size = Math.min(ui.dp(Math.min(78,width-12)),height - key.getLineHeight() - ui.dp(12));
+            int size = Math.min(ui.dp(Math.min(large ? 112 : 78,width-12)),height - key.getLineHeight() - ui.dp(12));
             key.setPadding(0,ui.dp(5),0,ui.dp(2));
             key.setCompoundDrawablePadding(ui.dp(2));
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
 
             if (scanning) scan.add(key);
+            else if (slide || options.getInt("hold",0)>0 || options.getInt("block",0)>0)
+                key.setOnTouchListener(touch);
         }
         scroll.scrollTo(0,0);
         if (scanning) {
