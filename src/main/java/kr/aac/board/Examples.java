@@ -18,7 +18,7 @@ final class Examples extends View {
         {"줄부터 고르기","줄을 고른 다음 그 안에서 한 장을 골라요."},
         {"카드 크기","그림이 커지면 한 화면에 보이는 수가 줄어요."},
         {"손을 떼면 입력","누른 채 옮기고 원하는 그림에서 떼세요."},
-        {"누르고 있을 시간","원이 찰 때까지 누른 뒤 손을 떼세요."},
+        {"누르고 있을 시간","격자에서 바탕이 파랗게 바뀌면 손을 떼요."},
         {"다음 터치까지 쉬는 시간","잠깐 쉬면 두 번 닿아도 한 번만 입력돼요."},
         {"자주 쓰는 말","자주 쓰는 그림을 위에 두고 바로 골라요."},
         {"한국어 미리듣기","기기에 한국어 음성이 있으면 강조된 이름을 읽어요."},
@@ -39,7 +39,12 @@ final class Examples extends View {
         {"순서 바꾸기","길게 끌거나 앞으로, 뒤로를 눌러 옮겨요."},
         {"카드별 모양","물만 실사로 바꿔도 옆 그림은 그대로예요."},
         {"추천 10장","목록을 추천 순서로 채워요. 적용 전에는 뒤로 갈 수 있어요."},
-        {"입력 버튼","보내기는 짧게 한 번 누르면 바로 실행돼요. 여기서는 연습만 해요."}
+        {"입력 버튼","보내기는 짧게 한 번 누르면 바로 실행돼요. 여기서는 연습만 해요."},
+        {"자동 보내기","빈 칸에서 한 장을 선택하면 바로 보내요."},
+        {"머무르기로 보내기","한 번 가리킨 뒤 밖으로 나갔다 다시 가리켜요."},
+        {"클릭하면 입력","같은 그림에서 눌렀다 떼요."},
+        {"한 장씩 자동 이동","그림이 넘어가면 원하는 말에서 선택을 눌러요."},
+        {"한 장씩 두 스위치","다음으로 넘기고 선택을 눌러요."}
     };
     static String title(int i){return DATA[i][0];}
     static String note(int i){return DATA[i][1];}
@@ -127,12 +132,15 @@ final class Examples extends View {
         c.drawText(s,x,y-(p.ascent()+p.descent())/2,p);
     }
     private void card(Canvas c,int i,float x,float y,float w,boolean focus){
+        card(c,i,x,y,w,focus,WHITE);
+    }
+    private void card(Canvas c,int i,float x,float y,float w,boolean focus,int background) {
         float h=w*1.14f;
         if(focus){
             box(c,x,y,w+8,h+8,17,0xff65501b);
             box(c,x,y,w+6,h+6,16,GOLD);
         }
-        box(c,x,y,w,h,13,WHITE);
+        box(c,x,y,w,h,13,background);
         float size=w*.72f;
         Drawable image=images[i];
         if(image!=null){
@@ -172,6 +180,36 @@ final class Examples extends View {
         if(select)pointer(c,85,y+10,0,false);
     }
     private void extra(Canvas c,float t){
+        if(topic==30){
+            card(c,0,160,120,102,false,t>1.5f && t<2.6f?0xffb6e4ff:WHITE);
+            if(t>1.5f && t<2.6f)pointer(c,180,152,0,false);
+            if(t>=2.6f)label(c,"✓ 물",160,224,20,BLUE);
+            return;
+        }else if(topic==31 || topic==32){
+            label(c,topic==31?"자동 이동":"다음",160,24,16,BLUE);
+            if(topic==32 && t>1 && t<2)pointer(c,181,28,0,false);
+            float k=ease(2,.3f);
+            for(int i=0;i<3;i++)card(c,i,160+(i-k)*114,115,58+41*Math.max(0,1-Math.abs(i-k)),i==(k<.5?0:1));
+            if(t<4.6f)keys(c,223,t>4 && t<4.6f);
+            else label(c,"✓ "+names[1],160,225,20,BLUE);
+            return;
+        }else if(topic==28 || topic==29){
+            boolean confirm=topic==29;
+            boolean done=t>=4.9f;
+            box(c,160,56,268,60,14,WHITE);
+            label(c,done?"✓ 보내기 요청":confirm || t>2?"물":"│",160,56,20,BLUE);
+            if(!confirm){
+                card(c,0,90,169,86,false);
+                box(c,226,169,115,52,14,t>2?BLUE:WHITE);
+                label(c,"자동 보내기",226,169,16,t>2?WHITE:BLUE);
+                if(t<2)pointer(c,103,186,0,false);
+            }else{
+                box(c,160,166,160,58,14,TINT);
+                label(c,t<2||done?"보내기":"다시 가리켜요",160,166,18,BLUE);
+                if(!done)pointer(c,203+78*(ease(2,.5f)-ease(2.8f,.5f)),178,t<2?ease(.4f,1.6f):ease(3.3f,1.6f),true);
+            }
+            return;
+        }
         if(topic==18){
             boolean direct=t<2.6f, groups=!direct && t<4.2f;
             boolean result=direct?t>=1.6f:t>=5.5f;
@@ -343,12 +381,14 @@ final class Examples extends View {
             hit=0;commit=3.85f;
         } else {
             hit=topic==5 ? 1:0;
-            boolean hold=topic==10 || topic==6;
+            boolean hold=topic==10;
             commit=topic==7?2.5f:4.3f;
             for(int i=0;i<3;i++){
-                if(topic==5 && t>1.55f && t<commit && i==(t<2.7f?0:1))
-                    box(c,64+i*96,123,90,102,17,BLUE);
-                card(c,i,64+i*96,123,82,false);
+                boolean touching=t>1.55f && t<commit && i==(topic==5 && t>=2.7f?1:0);
+                if(topic==5 && touching)box(c,64+i*96,123,90,102,17,BLUE);
+                int color=!touching || (topic!=5 && topic!=6 && topic!=13)?WHITE:
+                        topic==6 && t<3.6f?TINT:0xffb6e4ff;
+                card(c,i,64+i*96,123,82,false,color);
             }
             float travel=ease(.45f,1.15f);
             float x=mix(240,75,travel)+(topic==5 ? 96*ease(2,1.4f):0);

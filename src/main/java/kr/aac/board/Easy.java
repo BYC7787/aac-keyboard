@@ -220,13 +220,13 @@ final class Easy {
             case "position":return 1;
             case "speed":return -1;
             case "dwell":return 10;
-            case "release":return 5;
+            case "release":return get(key)==0?30:5;
             case "erase":return 16;
             case "repeat":return 17;
             case "path":return 18;
             case "style":return -1;
             case "drag":return 22;
-            case "scanView":case "touchView":return get(key)==3?14:-1;
+            case "scanView":case "touchView":return get(key)==3?(scan()?(get("method")==1?31:32):14):-1;
             default:return -1;
         }
     }

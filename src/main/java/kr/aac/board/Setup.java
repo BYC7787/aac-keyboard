@@ -14,7 +14,7 @@ public final class Setup extends Activity {
     private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, CHOICE=11, LAYOUT=12, STEPS=13, DECK=14, SETTINGS=15, ADVANCED=16, DEMOS=17;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
-    private static final int EASY=18, EDIT_OPTION=19;
+    private static final int EASY=18, EDIT_OPTION=19, SEND_OPTIONS=20;
     private Easy easy;
     private int screen, speedParent;
     private ScrollView scroller;
@@ -261,12 +261,14 @@ public final class Setup extends Activity {
         space(next==HOME ? 32 : wideStyle ? 0 : 18);
         switch (next) {
             case INTRO:
-                heading("처음 오셨나요?");
-                note("그림을 고르면 글자가 돼요.");
-                space(60);
-                samples(photos.base());
-                space(30);
-                button("쉬운 설정 시작하기",this::beginEasy);
+                heading("어떤 동작이 편한가요?");
+                note("먼저 골라 보세요. 마지막에 확인한 뒤 적용해요.");
+                preset("그림을 직접 눌러요","자주 쓰는 10장부터 한 번에 골라요.",0,0,"14,52,44");
+                preset("종류부터 찾아요","음식을 고른 뒤 물을 눌러요.",0,1,"15,14");
+                preset("버튼 하나를 눌러요","큰 그림에 노란 테두리가 오면 선택해요.",1,0,"14,52");
+                preset("손을 밀어요","그림 쪽으로 밀고 손을 떼요.",3,0,"14,52");
+                preset("마우스를 움직여요","그림 위에 1초 머무르면 골라요.",0,0,"14");
+                button("하나씩 직접 설정하기",this::beginEasy);
                 break;
             case EASY:
                 guided(false);
@@ -279,6 +281,9 @@ public final class Setup extends Activity {
                 space(24);
                 pathChoice(false);
                 break;
+            case SEND_OPTIONS:
+                sendOptions();
+                break;
             case SETTINGS:
                 heading("키보드 설정");
                 easyLink();
@@ -286,6 +291,7 @@ public final class Setup extends Activity {
                 row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
                 row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,
                         mode.current()==2 ? detail() : InputMode.focused(mode.prefs) ? "한 장씩" : "격자",false,()->openDetails(SETTINGS));
+                row("자동 보내기",null,mode.prefs.getBoolean("autoSend",false)?"켜짐":"꺼짐",false,()->show(SEND_OPTIONS));
                 optionLink("erase","지우기");
                 if(mode.current()!=1)optionLink("repeat","연속 지우기");
                 section("그림카드");
@@ -347,7 +353,7 @@ public final class Setup extends Activity {
                 heading("그림을 어떻게 볼까요?");
                 row("격자로 보기","여러 그림을 한눈에 봐요.",null,!InputMode.focused(mode.prefs),()->setLayout(false));
                 row("한 장씩 보기",Easy.wheelInfo(easy.initial("method")),null,InputMode.focused(mode.prefs),()->setLayout(true));
-                exampleLink(14);
+                exampleLink(mode.current()==1?(mode.prefs.getBoolean("manual",false)?32:31):14);
                 break;
             case SIZE:
                 heading("얼마나 크게 볼까요?");
@@ -463,6 +469,36 @@ public final class Setup extends Activity {
         b.setMinHeight(dp(54));
         page.addView(b,-1,-2);
         space(8);
+    }
+    private void preset(String title,String info,int method,int path,String ids){
+        LinearLayout box=ui.column();
+        ui.surface(box,MIST);
+        box.setPadding(dp(16),dp(12),dp(16),dp(12));
+        box.addView(text(title,19,INK,true));
+        box.addView(text(info,15,MUTED,false));
+        LinearLayout line=new LinearLayout(this);
+        line.setGravity(Gravity.CENTER);
+        for(Cards.Card c:Deck.words(cards,ids)){
+            TextView t=text("",14,INK,true);
+            t.setGravity(Gravity.CENTER);
+            photos.show(t,c,photos.style(c),dp(50),c.label);
+            line.addView(t,dp(78),-2);
+        }
+        if(method==1)line.getChildAt(0).setForeground(new ScanController.Marker(dp(1)));
+        box.addView(line);
+        box.setFocusable(true);
+        box.setContentDescription(title+", "+info);
+        box.setOnClickListener(v->{
+            easy.d.clear();
+            easy.d.putInt("origin",INTRO);
+            easy.d.putInt("method",method);
+            easy.d.putInt("path",path);
+            if(method==1)easy.d.putInt("scanView",1);
+            if(method==0)easy.d.putInt("dwell",ids.equals("14")?1000:0);
+            easy.d.putInt("step",1);
+            show(EASY);
+        });
+        page.addView(box);space(12);
     }
     private void beginEasy(){
         easy.d.clear();
@@ -585,6 +621,40 @@ public final class Setup extends Activity {
     private void setLayout(boolean wheel) {
         mode.prefs.edit().putBoolean(mode.current()==1 ? "scanWheel" : "touchWheel",wheel).apply();
         show(DETAIL);
+    }
+
+    private void threshold(String title,String key,int[] choices,String unit){
+        int now=mode.prefs.getInt(key,choices[0]);
+        row(title,null,now+unit,false,()->{
+            String[] labels=new String[choices.length];
+            for(int i=0;i<labels.length;i++)labels[i]=choices[i]+unit;
+            new android.app.AlertDialog.Builder(this).setTitle(title)
+                .setItems(labels,(d,i)->{
+                    mode.prefs.edit().putInt(key,choices[i]).apply();
+                    show(SEND_OPTIONS);
+                }).setNegativeButton("취소",null).show();
+        });
+    }
+    private void sendOptions(){
+        heading("한 단어를 고르면 바로 보낼까요?");
+        boolean auto=mode.prefs.getBoolean("autoSend",false);
+        boolean guard=mode.prefs.getBoolean("guard",true);
+        note("켜면 빈 칸에 고른 카드 한 장이 확인 없이 전송돼요. 잘못 누르거나 연달아 누르면 같은 말이 여러 번 갈 수 있어요.");
+        exampleLink(28);
+        row("자동 보내기","보내기 지원 앱에서만 작동해요. 머무르기로 고른 말은 직접 보내요.",auto?"켬":"끔",auto,()->{
+            mode.prefs.edit().putBoolean("autoSend",!auto).apply();show(SEND_OPTIONS);
+        });
+        section("반복 전송 줄이기");
+        row("도배 방지",guard?"기준에 닿은 시도부터 자동 보내기만 쉬어요.":"반복해서 바로 전송될 수 있어요.",guard?"켬":"끔",guard,()->{
+            mode.prefs.edit().putBoolean("guard",!guard).apply();show(SEND_OPTIONS);
+        });
+        if(guard){
+            threshold("같은 카드 연속","same",new int[]{3,2,4,5},"회");
+            threshold("또는 10초 안에","total",new int[]{6,4,5,8,10},"회");
+            threshold("쉬는 시간","pause",new int[]{30,10,20,60},"초");
+            note("쉬는 동안에도 쓰기, 지우기, 직접 보내기는 할 수 있어요. 남은 말은 나중에 자동으로 보내지 않아요.");
+        }
+        button("완료",()->show(SETTINGS));
     }
 
     private void speedRow() {
@@ -729,7 +799,10 @@ public final class Setup extends Activity {
         heading(place ? "버튼을 어디에 둘까요?" : dwell ? "얼마나 머무를까요?" :
                 choice.equals("hold") ? "얼마나 누를까요?" : "얼마나 쉬어 갈까요?");
         exampleLink(place?1:dwell?10:choice.equals("hold")?6:7);
-        if (dwell) note("마우스로 그림 위에 머물러 보세요. 기기의 자동 클릭이 켜져 있으면 기기 설정을 따라요.");
+        if (dwell) {
+            note("지우기는 한 번 머물러요. 보내기는 한 번 머물고 아래 그림 쪽으로 살짝 나갔다 5초 안에 다시 머물러요. 기기 자동 클릭이 켜지면 기기 설정을 따라요.");
+            exampleLink(29);
+        }
         int[] times=place ? new int[]{0,1} : dwell ? new int[]{0,500,1000,1500,2000,3000} : new int[]{0,300,500,1000,1500};
         int current=place ? (mode.prefs.getBoolean(choice,false)?1:0) : mode.prefs.getInt(choice,0);
         for (int time:times) {
@@ -776,14 +849,16 @@ public final class Setup extends Activity {
             case 1:return easy.value("position");
             case 2:case 3:case 9:return mode.prefs.getBoolean(id==2?"manual":id==3?"rows":"speak",false)?"켬":"끔";
             case 4:return InputMode.SIZES[InputMode.size(mode.prefs)];
-            case 5:return easy.value("release");
+            case 28:return mode.prefs.getBoolean("autoSend",false)?"켬":"끔";
+            case 29:return easy.value("dwell");
+            case 30:case 5:return easy.value("release");
             case 6:case 7:
                 int ms=mode.prefs.getInt(id==6?"hold":"block",0);
                 return ms==0?"없음":ms/1000f+"초";
             case 8:return new Shortcuts(cards,mode.prefs).count()+"개 고정";
             case 10:return easy.value("dwell");
             case 12:case 13:case 15:return easy.value("method");
-            case 14:return InputMode.focused(mode.prefs)?"한 장씩":"격자";
+            case 31:case 32:case 14:return InputMode.focused(mode.prefs)?"한 장씩":"격자";
             case 16:return easy.value("erase");
             case 17:return easy.value("repeat");
             case 18:return easy.value("path");

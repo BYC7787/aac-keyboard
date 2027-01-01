@@ -62,6 +62,7 @@ final class CardWheel extends LinearLayout {
         for (int i=0;i<3;i++) {
             int delta=i-1;
             TextView t=ui.button("",delta==0 ? INK : MUTED,WHITE,()->{
+                if(delta==0 && action!=null)return;
                 if (delta==0) choose.accept(position);
                 else step(delta);
             });
@@ -89,6 +90,7 @@ final class CardWheel extends LinearLayout {
     }
     private boolean touch(View target,MotionEvent e) {
         int action=e.getActionMasked();
+        if(this.action!=null)return true;
         if (action==MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
             x=e.getRawX(); y=e.getRawY(); down=e.getEventTime();
@@ -126,8 +128,33 @@ final class CardWheel extends LinearLayout {
             t.animate().translationX(0).scaleX(1).scaleY(1).setDuration(100).start();
     }
 
+    private TextView action;
+    void action(TextView key){
+        action=key;
+        revision++;
+        String name=key.getText().toString().trim().split("\n")[0];
+        if(name.contains("/"))name="다음 쪽";
+        if(key.getContentDescription()!=null && key.getContentDescription().toString().endsWith("뒤로"))name="뒤로";
+        for(TextView tile:tiles){
+            tile.animate().cancel();
+            tile.setTranslationX(0);
+            tile.setScaleX(1);tile.setScaleY(1);
+            if(tile!=center())tile.setVisibility(INVISIBLE);
+        }
+        TextView tile=center();
+        tile.setPadding(0,0,0,0);
+        tile.setTextSize(compact?17:23);
+        tile.setText(name);
+        tile.setContentDescription(name);
+        Visuals.Symbol icon=new Visuals.Symbol(name,BLUE);
+        int size=Math.max(ui.dp(20),Math.min(ui.dp(82),height-tile.getLineHeight()-ui.dp(compact?18:62)));
+        icon.setBounds(0,0,size,size);
+        tile.setCompoundDrawables(null,icon,null,null);
+        status.setText("키보드 기능");
+    }
     void show(int next) {
-        if (position==next || next<0 || next>=count()) return;
+        if ((position==next && action==null) || next<0 || next>=count()) return;
+        action=null;
         int direction=position<0 ? 0 : Integer.compare(next,position);
         position=next;
         revision++;

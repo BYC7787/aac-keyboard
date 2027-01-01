@@ -34,17 +34,17 @@ def ours():
 
 
 def ensure_keyboard():
-    apk = work.parent / "outputs" / "PictureKeys-0.17.0-debug.apk"
-    digest = "dd241296123da576d7272cfbffbf31c348b2e49e82446852514c8b831ae6828a"
+    apk = work.parent / "outputs" / "PictureKeys-0.18.0-debug.apk"
+    digest = "ea4bc6c43377eb786254adcdca52cb24322b5abaf96ebef8c4dbec21b8bdac0f"
     if not apk.is_file() or hashlib.sha256(apk.read_bytes()).hexdigest() != digest:
-        sys.exit("출력 폴더의 그림키보드 0.17.0 APK를 확인해 주세요.")
+        sys.exit("출력 폴더의 그림키보드 0.18.0 APK를 확인해 주세요.")
     stamp = work / "aac-installed.txt"
     current = phone("shell", "pm", "path", "kr.aac.board")
     if current.startswith("package:") and stamp.exists() and stamp.read_text() == digest:
         if phone("shell", "sha256sum", current[8:]).startswith(digest):
-            print("설치된 그림키보드 0.17.0을 사용해요.")
+            print("설치된 그림키보드 0.18.0을 사용해요.")
             return
-    print("기존 설정을 유지하면서 그림키보드 0.17.0을 설치해요.", flush=True)
+    print("기존 설정을 유지하면서 그림키보드 0.18.0을 설치해요.", flush=True)
     result = subprocess.run([adb, "-s", serial, "install", "-r", str(apk)],
                             timeout=90, capture_output=True)
     if result.returncode or b"Success" not in result.stdout:

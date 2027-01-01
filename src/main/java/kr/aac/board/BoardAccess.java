@@ -20,6 +20,30 @@ final class BoardAccess {
     private int first;
     private CardWheel wheel;
     private boolean armed;
+    boolean dwelling;
+    private TextView erase,send;
+    private long armedUntil;
+    private CharSequence saved;
+    private final Runnable expire=this::disarm;
+
+    void actions(TextView delete,TextView submit){
+        erase=delete;
+        send=submit;
+    }
+    boolean pendingSend(){return saved!=null;}
+    void disarm(){
+        if(saved!=null){
+            send.removeCallbacks(expire);
+            send.setText(saved);
+            saved=null;
+        }
+        armedUntil=0;
+    }
+    void editorChanged(){
+        disarm();
+        cancelHover();
+    }
+
     private final Rect latch=new Rect();
     private final int[] origin=new int[2];
     private long entered;
@@ -32,6 +56,7 @@ final class BoardAccess {
     }
 
     void reset() {
+        disarm(); erase=null; send=null;
         clearFocus();
         cancelHover();
         lines.clear();
@@ -79,7 +104,14 @@ final class BoardAccess {
         if (!e.isFromSource(InputDevice.SOURCE_MOUSE)) return;
         int action=e.getActionMasked();
         int x=(int)e.getRawX(),y=(int)e.getRawY();
-        if (!latch.contains(x,y)) latch.setEmpty();
+        if (!latch.isEmpty() && !latch.contains(x,y)) {
+            if(!pendingSend())latch.setEmpty();
+            else {
+                Rect margin=new Rect(latch);
+                margin.inset(-ui.dp(10),-ui.dp(10));
+                if(!margin.contains(x,y))latch.setEmpty();
+            }
+        }
         if (action==MotionEvent.ACTION_HOVER_EXIT || action==MotionEvent.ACTION_CANCEL || e.getButtonState()!=0) {
             cancelHover();
             return;
@@ -91,9 +123,10 @@ final class BoardAccess {
             ArrayList<TextView> line=lines.get(i);
             for (int j=0;j<line.size();j++) {
                 TextView t=line.get(j);
-                if (wheel!=null && t!=wheel.center()) continue;
-                // The last three controls change keyboards, erase or invoke the editor.
-                if (i==first-1 && j>=line.size()-3) continue;
+                if(t!=erase && t!=send){
+                    if(wheel!=null && t!=wheel.center())continue;
+                    if(i==first-1 && j>=line.size()-3)continue;
+                }
                 if (!t.isShown() || !t.getLocalVisibleRect(visible)) continue;
                 t.getLocationOnScreen(origin);
                 if (visible.contains(x-origin[0],y-origin[1])) {
@@ -107,6 +140,7 @@ final class BoardAccess {
     private final Rect visible=new Rect();
 
     void contact() {
+        disarm();
         armed=false;
         clearFocus();
         cancelHover();
@@ -179,6 +213,7 @@ final class BoardAccess {
 
     private void beginHover(TextView key) {
         cancelHover();
+        // Crossing another target briefly is allowed. Completing its dwell disarms send.
         wait=prefs.getInt("dwell",0);
         if (wait==0 || Settings.Secure.getInt(ui.context.getContentResolver(),
                 "accessibility_autoclick_enabled",0)!=0) return;
@@ -211,7 +246,18 @@ final class BoardAccess {
             key.getLocationOnScreen(origin);
             latch.set(origin[0],origin[1],origin[0]+key.getWidth(),origin[1]+key.getHeight());
             cancelHover();
-            key.performClick();
+            if(key==send && SystemClock.uptimeMillis()>=armedUntil){
+                disarm();
+                saved=send.getText();
+                send.setText("다시 가리켜요");
+                send.announceForAccessibility("보내려면 밖으로 나갔다 다시 가리키세요");
+                armedUntil=SystemClock.uptimeMillis()+wait+5000;
+                send.postDelayed(expire,wait+5000);
+                return;
+            }
+            disarm();
+            dwelling=true;
+            try{key.performClick();}finally{dwelling=false;}
         }
     };
 

@@ -195,6 +195,7 @@ final class ScanController {
         if (targets.get(index)==pause) {
             clear();
             index = 0;
+            if(wheel!=null)wheel.show(0);
         }
         label("계속");
         Visuals.control(pause,"멈춤");
@@ -243,7 +244,10 @@ final class ScanController {
     }
 
     private void highlight() {
-        if (wheel!=null && index<wheel.count()) wheel.show(index);
+        if(wheel!=null){
+            if(index<wheel.count())wheel.show(index);
+            else wheel.action(targets.get(index));
+        }
         TextView target = cancelling ? cancel : targets.get(index);
         int end=group() ? endOfRow(index) : index+1;
         for (int i=index;i<end;i++) {

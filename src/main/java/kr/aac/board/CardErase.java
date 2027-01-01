@@ -32,17 +32,19 @@ final class CardErase implements View.OnTouchListener {
         return t==null || t.selectionStart<0 || t.selectionStart!=t.selectionEnd ? -1 :
                 t.startOffset+t.selectionStart;
     }
-    void commit(InputConnection ic,String word){
+    boolean commit(InputConnection ic,String word){
         stop();
-        if(!ime.byCard()){ic.commitText(word,1);return;}
+        if(!ime.byCard())return ic.commitText(word,1);
         int pos=cursor(ic);
         if(pos!=end)reset();
-        if(!ic.commitText(word,1) || pos<0 || cursor(ic)!=pos+word.length()){
-            reset();return;
+        boolean ok=ic.commitText(word,1);
+        if(!ok || pos<0 || cursor(ic)!=pos+word.length()){
+            reset();return ok;
         }
         end=pos+word.length();
         cards.push(word);
         if(cards.size()>128)cards.removeLast();
+        return true;
     }
     private boolean match(InputConnection ic,int pos){
         if(cards.isEmpty() || pos!=end)return false;

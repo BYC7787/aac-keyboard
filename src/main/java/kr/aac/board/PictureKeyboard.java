@@ -16,6 +16,55 @@ public final class PictureKeyboard extends InputMethodService {
     private int confirmation, generation;
     private TextView submit,other;
     private boolean asking;
+    private static final SendLimit limit=new SendLimit();
+    private long readyAt;
+    private final android.os.Handler notice=new android.os.Handler(android.os.Looper.getMainLooper());
+    private CharSequence originalCaption;
+    private final Runnable countdown=new Runnable(){
+        public void run(){
+            if(submit==null || originalCaption==null)return;
+            if(access!=null && access.pendingSend()){notice.postDelayed(this,250);return;}
+            int left=limit.seconds(android.os.SystemClock.elapsedRealtime());
+            if(left==0 || !options.getBoolean("autoSend",false) || !options.getBoolean("guard",true)){
+                submit.setText(originalCaption);
+                submit.setContentDescription("입력하기, 보내기");
+                originalCaption=null;
+                return;
+            }
+            submit.setMaxLines(2);
+            submit.setText("보내기\n자동 쉼 "+left+"초");
+            submit.setContentDescription("보내기, 자동 보내기 "+left+"초 동안 쉼");
+            notice.postDelayed(this,500);
+        }
+    };
+    private boolean exact(InputConnection editor,String expected){
+        ExtractedTextRequest request=new ExtractedTextRequest();
+        request.hintMaxChars=128;
+        ExtractedText t=editor.getExtractedText(request,0);
+        int n=expected.length();
+        return t!=null && t.startOffset==0 && t.selectionStart==n && t.selectionEnd==n
+                && t.partialStartOffset<0 && TextUtils.equals(t.text,expected)
+                && TextUtils.equals(editor.getTextBeforeCursor(n+1,0),expected)
+                && TextUtils.equals(editor.getTextAfterCursor(1,0),"");
+    }
+    private void write(InputConnection editor,String id,String word){
+        EditorInfo info=getCurrentInputEditorInfo();
+        int type=info==null?0:info.inputType & (android.text.InputType.TYPE_MASK_CLASS|android.text.InputType.TYPE_MASK_VARIATION);
+        boolean eligible=options.getBoolean("autoSend",false) && !access.dwelling
+                && operation()==EditorInfo.IME_ACTION_SEND && isInputViewShown()
+                && (type & android.text.InputType.TYPE_MASK_CLASS)==android.text.InputType.TYPE_CLASS_TEXT
+                && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                && (!options.getBoolean("drag",false) || android.os.SystemClock.uptimeMillis()>=readyAt)
+                && exact(editor,"");
+        if(!eraser.commit(editor,word) || !eligible || editor!=getCurrentInputConnection()
+                || info!=getCurrentInputEditorInfo() || !exact(editor,word) || !isInputViewShown())return;
+        if(options.getBoolean("guard",true) && !limit.allow(id,android.os.SystemClock.elapsedRealtime(),
+                options.getInt("same",3),options.getInt("total",6),options.getInt("pause",30)))return;
+        lastAction=android.os.SystemClock.uptimeMillis();
+        editor.performEditorAction(EditorInfo.IME_ACTION_SEND);
+    }
     private int operation(){
         EditorInfo info=getCurrentInputEditorInfo();
         if(info==null)return 0;
@@ -136,7 +185,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
     @Override public void onUpdateSelection(int a,int b,int start,int end,int cs,int ce){
         super.onUpdateSelection(a,b,start,end,cs,ce);
-        if(a!=start || b!=end){confirmation++;if(scan!=null)scan.invalidatePress();}
+        if(a!=start || b!=end){if(access!=null)access.editorChanged();confirmation++;if(scan!=null)scan.invalidatePress();}
         eraser.selection(start,end);
     }
     @Override public void onStartInput(EditorInfo info,boolean restarting){
@@ -182,6 +231,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onDestroy() {
+        notice.removeCallbacks(countdown);
         eraser.reset();
         generation++;
         if (access!=null) access.end();
@@ -197,6 +247,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishing) {
+        notice.removeCallbacks(countdown);
         eraser.reset();
         generation++;
         if (access!=null) access.end();
@@ -207,6 +258,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        notice.removeCallbacks(countdown);
         eraser.reset();
         generation++;
         if (access!=null) access.end();
@@ -218,6 +270,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onWindowHidden() {
+        notice.removeCallbacks(countdown);
         eraser.reset();
         generation++;
         if (access!=null) access.end();
@@ -368,7 +421,7 @@ public final class PictureKeyboard extends InputMethodService {
         touch.fixed=fixed;
         scroll.addView(grid);
         int height = getResources().getConfiguration().screenHeightDp;
-        panel = compact ? 138 : Math.min(324, Math.max(246, height * 38 / 100));
+        panel = compact ? Math.max(94,Math.min(138,height-218)) : Math.min(324, Math.max(246, height * 38 / 100));
         board.addView(scroll,-1,ui.dp(panel));
         home();
         return board;
@@ -376,6 +429,7 @@ public final class PictureKeyboard extends InputMethodService {
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
+        readyAt=android.os.SystemClock.uptimeMillis()+650;
         if (title != null) {
             if (restarting) refresh();
             else { scan.stop(); wheelArea=0; home(); }
@@ -403,7 +457,13 @@ public final class PictureKeyboard extends InputMethodService {
         asking=false;generation++;
         for(TextView v:new TextView[]{delete,title,picker})v.setVisibility(View.VISIBLE);
         eraser.stop();
+        notice.removeCallbacks(countdown);
+        originalCaption=null;
         submit=editorButton();
+        if(operation()==EditorInfo.IME_ACTION_SEND && limit.seconds(android.os.SystemClock.elapsedRealtime())>0){
+            originalCaption=submit.getText();
+            notice.post(countdown);
+        }
         delete.setOnTouchListener(!scan.enabled() && options.getBoolean("repeatErase",false)?eraser:null);
         if(scan.enabled() && InputMode.focused(options)) shortTap(delete);
         delete.setContentDescription(byCard()?"카드 지우기, 이전 글은 한 글자씩":"한 글자 지우기");
@@ -443,7 +503,7 @@ public final class PictureKeyboard extends InputMethodService {
         if (!focused && cards.deck==null) showFixed(scanning);
         if (scanning && fixed.getVisibility()==View.VISIBLE) {
             int h=getResources().getConfiguration().screenHeightDp;
-            int limit=compact ? Math.max(InputMode.size(options)>0 ? 88 : 104,h-270) : Math.max(222,h-424);
+            int limit=compact ? Math.max(60,h-270) : Math.max(222,h-424);
             scroll.getLayoutParams().height=ui.dp(Math.min(panel,limit));
         }
         int sizeMode=InputMode.size(options);
@@ -578,6 +638,7 @@ public final class PictureKeyboard extends InputMethodService {
             if (resume || scan.manual()) scan.start();
         } else if (focused) access.bindWheel(bar,wheel);
         else access.bind(fixed,bar,grid);
+        if(!scanning)access.actions(delete,operation()==EditorInfo.IME_ACTION_SEND?submit:null);
     }
 
     private void showWheel(boolean first,boolean scanning) {
@@ -603,7 +664,7 @@ public final class PictureKeyboard extends InputMethodService {
             if (first) wheelArea=index;
             if (index<pins) {
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) eraser.commit(editor,list.get(index).label+" ");
+                if (editor!=null) write(editor,list.get(index).id,list.get(index).label+" ");
                 refresh();
             } else choose(index-pins);
         });
@@ -624,7 +685,7 @@ public final class PictureKeyboard extends InputMethodService {
             }
             TextView key=ui.button("",INK,WHITE,()->{
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) eraser.commit(editor,word.label+" ");
+                if (editor!=null) write(editor,word.id,word.label+" ");
                 cards.area=null;
                 page=0;
                 refresh();
@@ -685,9 +746,9 @@ public final class PictureKeyboard extends InputMethodService {
         addKey(bar,picker,48,1.1f);
         core(null,compact?68:80);
         for (int i=0;i<bar.getChildCount();i++) ((TextView)bar.getChildAt(i)).setTextSize(14);
-        int height = compact ? ui.dp(162) : scroll.getLayoutParams().height;
+        int height = compact ? ui.dp(Math.max(102,Math.min(162,getResources().getConfiguration().screenHeightDp-216))) : scroll.getLayoutParams().height;
         padView = new DragPad(ui,cards,photos,page,options.getBoolean("short_drag",false),
-                compact,height,index->{
+                compact,height,readyAt,index->{
                     if(index<0){page=(page+1)%pages; refresh();}
                     else choose(index);
                 });
@@ -700,9 +761,10 @@ public final class PictureKeyboard extends InputMethodService {
             if (cards.area==null) areaPage = page;
             page = 0;
         }
+        String id=cards.visible().get(index).id;
         String text = cards.tap(index);
         InputConnection editor = getCurrentInputConnection();
-        if (text != null && editor != null) eraser.commit(editor,text);
+        if (text != null && editor != null) write(editor,id,text);
         refresh();
     }
 
