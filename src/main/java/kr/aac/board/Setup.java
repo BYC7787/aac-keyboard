@@ -14,6 +14,8 @@ public final class Setup extends Activity {
     private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11, LAYOUT=12, STEPS=13, DECK=14, SETTINGS=15, ADVANCED=16, DEMOS=17;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
+    private static final int EASY=18;
+    private Easy easy;
     private int screen, speedParent, topic, fromScreen, fromY;
     private ScrollView scroller;
     private Deck editor;
@@ -45,6 +47,7 @@ public final class Setup extends Activity {
         photos=new Photos(this);
         cards=photos.readCards();
         guide=getSharedPreferences("guide",MODE_PRIVATE);
+        easy=new Easy(ui,photos,cards,mode,state==null?null:state.getBundle("easy"));
         status();
         boolean existing=enabled || !getSharedPreferences("input_mode",0).getAll().isEmpty()
                 || !getSharedPreferences("card_style",0).getAll().isEmpty();
@@ -66,6 +69,7 @@ public final class Setup extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        b.putBundle("easy",easy.d);
         if (editor!=null) editor.saveState(b);
         b.putInt("deckParent",deckParent);
         b.putInt("detailParent",detailParent);
@@ -140,19 +144,6 @@ public final class Setup extends Activity {
             sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             photos.show(sample,sampleCard(),photos.style(sampleCard()),dp(34+16*i),"");
             line.addView(sample,dp(76),dp(80));
-            line.addView(new Space(this),dp(14),1);
-        }
-        if (screen==STYLE && value==null) {
-            int index=java.util.Arrays.asList(NAMES).indexOf(title);
-            TextView sample=text("",15,INK,false);
-            sample.setGravity(Gravity.CENTER);
-            sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            photos.show(sample,sampleCard(),STYLES[index],dp(50),"");
-            if (index==2) {
-                sample.setText(sampleCard().emoji);
-                sample.setTextSize(34);
-            }
-            line.addView(sample,dp(64),dp(60));
             line.addView(new Space(this),dp(14),1);
         }
         LinearLayout copy=ui.column();
@@ -235,8 +226,17 @@ public final class Setup extends Activity {
             });
         }
         if (next==DECK) {
-            editor=new Deck(ui,photos,cards,mode.prefs,frame,restored,()->show(deckParent),
-                    ()->show(tour ? MODE : HOME));
+            boolean staging=deckParent==EASY;
+            Bundle initial=restored!=null && restored.containsKey("deckDraft") ? restored :
+                    staging ? easy.d.getBundle("picked") : null;
+            editor=new Deck(ui,photos,cards,mode.prefs,frame,initial,()->show(deckParent),()->{
+                if(staging){
+                    Bundle picked=new Bundle();
+                    editor.saveState(picked);
+                    easy.d.putBundle("picked",picked);
+                    show(EASY);
+                }else show(HOME);
+            },staging);
             restored=null;
             setContentView(frame);
             return;
@@ -258,10 +258,15 @@ public final class Setup extends Activity {
                 nav.addView(back,dp(52),-2);
             }
             nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
+            if(next==EASY){
+                TextView cancel=ui.button("취소",MUTED,WHITE,this::cancelEasy);
+                cancel.setMinWidth(dp(58));nav.addView(cancel);
+            }
             if (tour && (next==INTRO || next==STEPS || next==MODE || next==STYLE || next==CONNECT)) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
             page.addView(nav);
         }
-        space(next==HOME ? 32 : 18);
+        boolean wideStyle=(next==EASY || next==STYLE) && getResources().getConfiguration().screenWidthDp>=730;
+        space(next==HOME ? 32 : wideStyle ? 0 : 18);
         switch (next) {
             case INTRO:
                 heading("처음 오셨나요?");
@@ -269,7 +274,10 @@ public final class Setup extends Activity {
                 space(60);
                 samples(photos.base());
                 space(30);
-                button("시작하기",()->show(STEPS));
+                button("쉬운 설정 시작하기",this::beginEasy);
+                break;
+            case EASY:
+                guided(false);
                 break;
             case STEPS:
                 heading("그림을 어떻게 고를까요?");
@@ -280,12 +288,15 @@ public final class Setup extends Activity {
                 break;
             case SETTINGS:
                 heading("키보드 설정");
+                easyLink();
                 row("그림 고르기",null,Deck.active(mode.prefs) ? "한 단계" : "두 단계",false,()->show(STEPS));
                 row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
                 row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,
                         mode.current()==2 ? detail() : InputMode.focused(mode.prefs) ? "한 장씩" : "격자",false,()->openDetails(SETTINGS));
                 section("그림카드");
-                row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
+                row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->{
+                    easy.d.clear();show(STYLE);
+                });
                 if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(SETTINGS));
                 else if (mode.current()!=2) {
                     int n=new Shortcuts(cards,mode.prefs).count();
@@ -406,16 +417,7 @@ public final class Setup extends Activity {
                 button("완료",()->show(SETTINGS));
                 break;
             case STYLE:
-                heading("어떤 카드를 쓸래요?");
-                note("같은 말도 이렇게 다르게 보여요.");
-                for (int i=0;i<3;i++) {
-                    int j=i;
-                    row(NAMES[i],i==1 ? "AI로 만든 사진이에요." : null,null,photos.base().equals(STYLES[i]),()->{
-                        photos.setBase(STYLES[j]);
-                        show(STYLE);
-                    });
-                }
-                button(tour ? "다음" : "확인",()->show(tour ? (active ? TRY : CONNECT) : SETTINGS));
+                guided(true);
                 break;
             case CONNECT:
                 heading(enabled ? "그림키보드로 바꿀까요?" : "키보드를 켜 볼까요?");
@@ -425,6 +427,8 @@ public final class Setup extends Activity {
             case TRY:
                 heading("한번 써 볼까요?");
                 if (Deck.active(mode.prefs)) note("내 카드에서 원하는 말을 골라 보세요.");
+                else if(mode.current()==1 && mode.prefs.getBoolean("manual",false))
+                    note("다음으로 옮기고 선택을 눌러 보세요.");
                 else note(new String[]{"음식을 누르고 물을 눌러 보세요.","시작을 누르고 음식과 물에 노란 테두리가 오면 선택을 누르세요.","오른쪽 위로 밀어 음식을 고른 다음 위로 밀어 물을 골라요."}[mode.current()]);
                 field(scroll);
                 button("완료",this::done);
@@ -442,7 +446,8 @@ public final class Setup extends Activity {
                 homeLinks=ui.column();
                 page.addView(homeLinks,-1,-2);
                 page=homeLinks;
-                space(24);
+                space(20);
+                easyLink();
                 String summary=InputMode.NAMES[mode.current()]+(Deck.active(mode.prefs) ? " · 한 단계" : " · 두 단계");
                 row("키보드 설정",summary,"",false,()->show(SETTINGS));
                 if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(HOME));
@@ -453,6 +458,84 @@ public final class Setup extends Activity {
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void easyLink(){
+        TextView b=ui.button("쉬운 설정  ›",BLUE,TINT,this::beginEasy);
+        b.setMinHeight(dp(54));
+        page.addView(b,-1,-2);
+        space(8);
+    }
+    private void beginEasy(){
+        easy.d.clear();
+        easy.d.putInt("origin",screen);
+        show(EASY);
+    }
+    private void cancelEasy(){
+        int parent=easy.d.getInt("origin",HOME);
+        easy.d.clear();
+        show(parent);
+    }
+    private void guided(boolean styleOnly){
+        java.util.List<String> steps=easy.route();
+        int i=easy.d.getInt("step");
+        String key=styleOnly?"style":steps.get(i);
+        boolean review=key.equals("review");
+        if(!styleOnly && !review && getResources().getConfiguration().screenHeightDp>=500
+                && !(key.equals("style") && getResources().getConfiguration().fontScale>1.15f)){
+            page.addView(text("쉬운 설정   "+(i+1),15,BLUE,true));
+            space(8);
+        }
+        heading(easy.title(key));
+        int lesson=easy.lesson(key);
+        if(lesson>=0){
+            String demo=key.equals("method") ? Easy.METHODS[easy.get(key)] : Examples.title(lesson);
+            page.addView(ui.button("▷  "+demo+" 예시 보기",BLUE,TINT,()->explain(lesson)));
+            space(16);
+        }
+        if(key.equals("path") && !mode.prefs.contains("deck") && !easy.d.containsKey("picked"))
+            note("처음엔 추천 10장으로 바로 골라 보세요.");
+        easy.draw(page,key,()->{
+            int y=scroller.getScrollY();
+            boolean focus=!page.isInTouchMode();
+            show(screen);
+            if(focus){
+                View selected=page.findViewWithTag("easySelected");
+                if(selected!=null)selected.requestFocus();
+            }
+            ScrollView target=scroller;
+            target.post(()->target.scrollTo(0,y));
+        },()->openDeck(EASY));
+        page.addView(new Space(this),new LinearLayout.LayoutParams(-1,0,1));
+        space(12);
+        LinearLayout actions=new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        if(!review && !styleOnly){
+            TextView skip=ui.button("건너뛰기",MUTED,WHITE,()->{
+                easy.d.remove(key);
+                if(key.equals("path"))easy.d.remove("picked");
+                easy.d.putInt("step",i+1);show(EASY);
+            });
+            skip.setContentDescription("이 질문 건너뛰기, 기존 값 유지");
+            actions.addView(skip,new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(new Space(this),dp(10),1);
+        }
+        TextView next=ui.button(styleOnly?"확인":review?"적용하기":"다음",WHITE,BLUE,()->{
+            if(styleOnly){
+                photos.setBase(Easy.STYLES[easy.get("style")]);
+                easy.d.clear();show(SETTINGS);
+            }else if(!review){
+                easy.d.putInt("step",i+1);show(EASY);
+            }else{
+                easy.apply();
+                easy.d.clear();
+                if(tour)guide.edit().putBoolean("seen",true).apply();
+                show(tour?(active?TRY:CONNECT):HOME);
+            }
+        });
+        next.setMinHeight(dp(56));
+        actions.addView(next,new LinearLayout.LayoutParams(0,-2,1.65f));
+        page.addView(actions);
     }
 
     private void pathChoice(boolean single) {
@@ -751,6 +834,7 @@ public final class Setup extends Activity {
     }
 
     private void done() {
+        easy.d.clear();
         guide.edit().putBoolean("seen",true).apply();
         tour=false;
         show(HOME);
@@ -786,7 +870,13 @@ public final class Setup extends Activity {
 
     @Override public void onBackPressed() {
         if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
-        if (screen==HELP) closeHelp();
+        if(screen==EASY){
+            int i=easy.d.getInt("step");
+            if(i==0)cancelEasy();
+            else {easy.d.putInt("step",i-1);show(EASY);}
+        }
+        else if(tour && (screen==TRY || screen==CONNECT))done();
+        else if (screen==HELP) closeHelp();
         else if (screen==DECK) show(deckParent);
         else if (screen==CHOICE) show("dwell".equals(choice)?ADVANCED:DETAIL);
         else if (screen==SPEED) show(speedParent);

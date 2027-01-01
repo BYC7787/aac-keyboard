@@ -37,7 +37,13 @@ final class Deck {
     private final TextView count,edit,apply;
     private final Map<Cards.Card,TextView> stock=new HashMap<>();
     private final int columns;
+    static void write(SharedPreferences.Editor changes,Bundle state){
+        Bundle styles=state.getBundle("deckStyles");
+        for(String key:styles.keySet()) changes.putString("face_"+key,styles.getString(key));
+        changes.putString("deck",state.getString("deckDraft")).putBoolean("singleStep",true);
+    }
     private int current=-1;
+    private boolean staging;
     private int drag=-1;
     private String ids() {
         ArrayList<String> ids=new ArrayList<>();
@@ -69,11 +75,11 @@ final class Deck {
         return b;
     }
 
-    Deck(Ui ui,Photos photos,Cards data,SharedPreferences prefs,FrameLayout frame,Bundle state,Runnable back,Runnable done) {
-        this.ui=ui; this.photos=photos; this.data=data; this.prefs=prefs;
+    Deck(Ui ui,Photos photos,Cards data,SharedPreferences prefs,FrameLayout frame,Bundle state,Runnable back,Runnable done,boolean staging) {
+        this.staging=staging;this.ui=ui; this.photos=photos; this.data=data; this.prefs=prefs;
         boolean restore=state!=null && state.containsKey("deckDraft");
         list=restore ? words(data,state.getString("deckDraft")) : saved(data,prefs);
-        styles=restore ? state.getBundle("deckStyles") : new Bundle();
+        styles=restore ? new Bundle(state.getBundle("deckStyles")) : new Bundle();
         if (restore) current=state.getInt("deckEdit",-1);
         else for (Cards.Card area:data.areas) for (Cards.Card c:area.children)
             if (prefs.contains("face_"+c.id)) styles.putString(c.id,prefs.getString("face_"+c.id,null));
@@ -140,9 +146,13 @@ final class Deck {
         }
         apply=ui.button("",WHITE,BLUE,()->{
             if (list.isEmpty()) return;
-            SharedPreferences.Editor changes=prefs.edit();
-            for (String key:styles.keySet()) changes.putString("face_"+key,styles.getString(key));
-            changes.putString("deck",ids()).putBoolean("singleStep",true).apply();
+            if(!staging){
+                Bundle stateToSave=new Bundle();
+                saveState(stateToSave);
+                SharedPreferences.Editor changes=prefs.edit();
+                write(changes,stateToSave);
+                changes.apply();
+            }
             done.run();
         });
         apply.setMinHeight(dp(54));
@@ -194,7 +204,7 @@ final class Deck {
         count.setText("내 카드  "+list.size()+"장");
         edit.setText(current<0 ? "순서·모양" : "편집 끝");
         edit.setEnabled(!list.isEmpty());
-        apply.setText(list.isEmpty() ? "카드를 한 장 이상 골라 주세요" : list.size()+"장으로 시작하기");
+        apply.setText(list.isEmpty() ? "카드를 한 장 이상 골라 주세요" : list.size()+(staging?"장 선택하기":"장으로 시작하기"));
         apply.setEnabled(!list.isEmpty());
         apply.setAlpha(list.isEmpty()?.45f:1f);
         if (list.isEmpty()) selected.addView(ui.label("아래에서 쓸 그림을 눌러 보세요.",15,MUTED));

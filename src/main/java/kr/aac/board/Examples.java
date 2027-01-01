@@ -26,7 +26,8 @@ final class Examples extends View {
         {"방향키로 고르기","방향키로 옮기고 Enter로 골라요."},
         {"스캔 설정","노란 테두리가 원하는 그림에 오면 선택을 눌러요."},
         {"터치 조절","그림을 누르면 그 말이 입력돼요."},
-        {"카드 보기","옆 그림으로 이동하고 가운데 그림을 골라요."}
+        {"카드 보기","옆 그림으로 이동하고 가운데 그림을 골라요."},
+        {"밀어서 고르기","가운데에서 그림 쪽으로 밀고 떼면 골라요."}
     };
     static String title(int i){return DATA[i][0];}
     static String note(int i){return DATA[i][1];}
@@ -159,7 +160,14 @@ final class Examples extends View {
         float slide=ease(1.1f,1.35f);
         int hit=1;
         float commit=4.3f;
-        if(topic==4) {
+        if(topic==15){
+            float k=ease(1.1f,1.7f);
+            for(int i=0;i<3;i++)card(c,i,66+94*i,78,72,k>.45f&&i==1);
+            box(c,160,192,72,72,16,TINT);
+            label(c,"↑",160,192,26,BLUE);
+            if(t<3.6f)pointer(c,160,mix(195,94,k),0,false);
+            commit=3.6f;
+        } else if(topic==4) {
             float k=ease(1.2f,1.4f);
             for(int i=0;i<3;i++) card(c,i,mix(65+95*i,86+148*i,k),140,82+50*k,false);
         } else if(topic==14){
