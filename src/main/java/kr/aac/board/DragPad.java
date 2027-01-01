@@ -20,14 +20,13 @@ final class DragPad extends LinearLayout {
     private final String hint;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float x,y,endX,endY,rawX,rawY;
-    private final long ready;
+    private long firstFrame = Long.MAX_VALUE;
     private int active = -1, pointer = -1;
 
     DragPad(Ui ui,Cards cards,Photos photos,int page,boolean shortMove,boolean compact,
-            int height,long ready,IntConsumer choose) {
+            int height,IntConsumer choose) {
         super(ui.context);
         this.ui = ui;
-        this.ready=ready;
         this.choose = choose;
         start = page*7;
         threshold = Math.max(ViewConfiguration.get(getContext()).getScaledTouchSlop()*2,
@@ -37,12 +36,6 @@ final class DragPad extends LinearLayout {
         center = ui.label(hint,compact ? 13 : 15,BLUE);
         center.setGravity(Gravity.CENTER);
         if (cards.area==null) center.setTextSize(23);
-        long delay=ready-android.os.SystemClock.uptimeMillis();
-        if(delay>0){
-            center.setTextSize(13);
-            center.setText("준비 중");
-            center.postDelayed(()->{if(pointer<0) cancel();},delay);
-        }
         center.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         ui.surface(center,TINT);
         LinearLayout row = null;
@@ -130,7 +123,8 @@ final class DragPad extends LinearLayout {
     @Override public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
         if (action==MotionEvent.ACTION_DOWN) {
-            // During the entrance animation only navigation is safe.
+            // Only accept a fresh gesture on a drawn pad in this input session.
+            if (e.getDownTime()<firstFrame || !isShown()) { cancel(); return true; }
             rawX=e.getRawX();rawY=e.getRawY();
             pointer = e.getPointerId(0);
             x = endX = e.getX();
@@ -147,7 +141,6 @@ final class DragPad extends LinearLayout {
         endY = e.getY();
         boolean inside = endX>=0 && endY>=0 && endX<getWidth() && endY<getHeight();
         int dir = inside ? direction(e.getRawX()-rawX,e.getRawY()-rawY) : -1;
-        if (e.getDownTime()<ready && dir!=2) dir=-1;
         if (action==MotionEvent.ACTION_UP) {
             cancel();
             if (dir>=0 && isShown()) choose.accept(index(dir));
@@ -157,6 +150,7 @@ final class DragPad extends LinearLayout {
 
     @Override protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+        if (firstFrame==Long.MAX_VALUE) firstFrame=android.os.SystemClock.uptimeMillis();
         if (pointer<0) return;
         paint.setColor(0xb41664d9);
         paint.setStrokeWidth(ui.dp(3));
@@ -169,6 +163,7 @@ final class DragPad extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         cancel();
+        firstFrame=Long.MAX_VALUE;
         super.onDetachedFromWindow();
     }
 }

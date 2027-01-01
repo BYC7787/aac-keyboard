@@ -17,7 +17,6 @@ public final class PictureKeyboard extends InputMethodService {
     private TextView submit,other;
     private boolean asking;
     private static final SendLimit limit=new SendLimit();
-    private long readyAt;
     private final android.os.Handler notice=new android.os.Handler(android.os.Looper.getMainLooper());
     private CharSequence originalCaption;
     private final Runnable countdown=new Runnable(){
@@ -56,7 +55,6 @@ public final class PictureKeyboard extends InputMethodService {
                 && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-                && (!options.getBoolean("drag",false) || android.os.SystemClock.uptimeMillis()>=readyAt)
                 && exact(editor,"");
         if(!eraser.commit(editor,word) || !eligible || editor!=getCurrentInputConnection()
                 || info!=getCurrentInputEditorInfo() || !exact(editor,word) || !isInputViewShown())return;
@@ -228,6 +226,7 @@ public final class PictureKeyboard extends InputMethodService {
         photos.listen(styleChanged);
         options = getSharedPreferences("input_mode",MODE_PRIVATE);
         options.registerOnSharedPreferenceChangeListener(settingsChanged);
+        if(options.getBoolean("drag",false))photos.prepareDrag(cards,options);
     }
 
     @Override public void onDestroy() {
@@ -423,13 +422,13 @@ public final class PictureKeyboard extends InputMethodService {
         int height = getResources().getConfiguration().screenHeightDp;
         panel = compact ? Math.max(94,Math.min(138,height-218)) : Math.min(324, Math.max(246, height * 38 / 100));
         board.addView(scroll,-1,ui.dp(panel));
-        home();
+        // onStartInputView binds the drag pad to the current editor before the first draw.
+        if(!options.getBoolean("drag",false))home();
         return board;
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info,restarting);
-        readyAt=android.os.SystemClock.uptimeMillis()+650;
         if (title != null) {
             if (restarting) refresh();
             else { scan.stop(); wheelArea=0; home(); }
@@ -748,7 +747,7 @@ public final class PictureKeyboard extends InputMethodService {
         for (int i=0;i<bar.getChildCount();i++) ((TextView)bar.getChildAt(i)).setTextSize(14);
         int height = compact ? ui.dp(Math.max(102,Math.min(162,getResources().getConfiguration().screenHeightDp-216))) : scroll.getLayoutParams().height;
         padView = new DragPad(ui,cards,photos,page,options.getBoolean("short_drag",false),
-                compact,height,readyAt,index->{
+                compact,height,index->{
                     if(index<0){page=(page+1)%pages; refresh();}
                     else choose(index);
                 });

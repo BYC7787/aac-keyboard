@@ -54,7 +54,17 @@ final class Photos {
         settings.edit().putString(card.id,style).apply();
     }
 
-    void show(TextView button, Cards.Card card, String style, int size, String label) {
+    void prepareDrag(Cards data,SharedPreferences options) {
+        java.util.List<Cards.Card> items=Deck.active(options)?Deck.saved(data,options):data.areas;
+        String[] styles=new String[Math.min(items.size(),7)];
+        for(int i=0;i<styles.length;i++)styles[i]=style(items.get(i));
+        new Thread(()->{
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            for(int i=0;i<styles.length;i++)load(items.get(i),styles[i]);
+        },"AAC-drag-images").start();
+    }
+
+    private Bitmap load(Cards.Card card,String style) {
         String path = card.asset(style);
         Bitmap image = cache.get(path);
         if (image == null && !Cards.ORIGINAL.equals(style)) {
@@ -67,6 +77,11 @@ final class Photos {
                 // Keep the original symbol and label usable even if an asset fails.
             }
         }
+        return image;
+    }
+
+    void show(TextView button, Cards.Card card, String style, int size, String label) {
+        Bitmap image=load(card,style);
         if (image == null) {
             button.setCompoundDrawables(null,null,null,null);
             SpannableString text = new SpannableString(card.emoji + "\n" + label);
