@@ -19,7 +19,9 @@ public final class PictureKeyboard extends InputMethodService {
     private boolean compact;
     private LinearLayout bar, board, fixed, primary, controls;
     private DragPad padView;
-    private int page, areaPage, panel;
+    private int page, areaPage, panel, wheelArea;
+    private CardWheel wheel;
+    private long lastWheelTouch=-3000;
     private TextView picker, delete;
     private ScanController scan;
     private TouchAccess touch;
@@ -137,6 +139,11 @@ public final class PictureKeyboard extends InputMethodService {
         compact = getResources().getConfiguration().screenHeightDp < 480;
         access=new BoardAccess(ui,options);
         board=new LinearLayout(this) {
+            @Override public boolean dispatchHoverEvent(android.view.MotionEvent e) {
+                boolean handled=super.dispatchHoverEvent(e);
+                if (!scan.enabled() && !options.getBoolean("drag",false)) access.afterHover(e);
+                return handled;
+            }
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
                 if (e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN) access.contact();
                 return super.dispatchTouchEvent(e);
@@ -216,7 +223,7 @@ public final class PictureKeyboard extends InputMethodService {
         super.onStartInputView(info,restarting);
         if (title != null) {
             if (restarting) refresh();
-            else { scan.stop(); home(); }
+            else { scan.stop(); wheelArea=0; home(); }
         }
     }
 
@@ -248,6 +255,7 @@ public final class PictureKeyboard extends InputMethodService {
         title.setFocusable(!first);
         boolean resume = scan.running();
         scan.reset();
+        wheel=null;
         bar.removeAllViews();
         primary.removeAllViews();
         primary.setVisibility(View.GONE);
@@ -266,7 +274,8 @@ public final class PictureKeyboard extends InputMethodService {
             return;
         }
         boolean scanning = scan.enabled();
-        showFixed(scanning);
+        boolean focused=InputMode.focused(options);
+        if (!focused) showFixed(scanning);
         if (scanning && fixed.getVisibility()==View.VISIBLE) {
             int h=getResources().getConfiguration().screenHeightDp;
             int limit=compact ? Math.max(InputMode.size(options)>0 ? 88 : 104,h-270) : Math.max(222,h-424);
@@ -279,7 +288,7 @@ public final class PictureKeyboard extends InputMethodService {
         boolean slide=!scanning && options.getBoolean("slide",false);
         int capacity=rows*columns;
         int count=cards.visible().size();
-        boolean paged=(slide || large) && count>capacity;
+        boolean paged=!focused && (slide || large) && count>capacity;
         int pages=(count+capacity-1)/capacity;
         if (!paged || page>=pages) page=0;
         int start=page*capacity;
@@ -331,6 +340,10 @@ public final class PictureKeyboard extends InputMethodService {
             }
         }
         grid.removeAllViews();
+        if (focused) {
+            showWheel(first,scanning);
+            end=start;
+        }
         // Keep the same hit boxes when a group has fewer words than the home grid.
         int height = scroll.getLayoutParams().height / rows - ui.dp(4);
         LinearLayout row = null;
@@ -378,7 +391,39 @@ public final class PictureKeyboard extends InputMethodService {
             scan.add(delete);
             scan.add(picker);
             if (resume || scan.manual()) scan.start();
-        } else access.bind(fixed,bar,grid);
+        } else if (focused) access.bindWheel(bar,wheel);
+        else access.bind(fixed,bar,grid);
+    }
+
+    private void showWheel(boolean first,boolean scanning) {
+        java.util.ArrayList<Cards.Card> list=new java.util.ArrayList<>();
+        if (first) {
+            Shortcuts shortcuts=new Shortcuts(cards,options);
+            for (int i=0;i<Shortcuts.SIZE;i++) {
+                Cards.Card pin=shortcuts.get(i);
+                if (pin!=null) list.add(pin);
+            }
+        }
+        int pins=list.size();
+        list.addAll(cards.visible());
+        int height=scroll.getLayoutParams().height;
+        int initial=first && !scanning ? wheelArea : 0;
+        wheel=new CardWheel(ui,photos,options,list,pins,first ? null : cards.area.label,
+                height,compact,initial,index->{
+            if (!scanning) {
+                long now=android.os.SystemClock.uptimeMillis();
+                if (!access.usingKeys() && now-lastWheelTouch<options.getInt("block",0)) return;
+                lastWheelTouch=now;
+            }
+            if (first) wheelArea=index;
+            if (index<pins) {
+                InputConnection editor=getCurrentInputConnection();
+                if (editor!=null) editor.commitText(list.get(index).label+" ",1);
+                refresh();
+            } else choose(index-pins);
+        });
+        grid.addView(wheel,-1,height);
+        if (scanning) scan.bindWheel(wheel);
     }
 
     private void showFixed(boolean scanning) {
@@ -475,6 +520,12 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void confirmErase() {
         scan.reset();
+        if (wheel!=null) {
+            grid.removeAllViews();
+            TextView question=ui.label("한 글자 지울까요?",22,INK);
+            question.setGravity(android.view.Gravity.CENTER);
+            grid.addView(question,-1,scroll.getLayoutParams().height);
+        }
         bar.removeAllViews();
         TextView keep=ui.button("취소",BLUE,TINT,this::refresh);
         TextView remove=ui.button("한 글자 지우기",0xffa71d2a,WHITE,()->{

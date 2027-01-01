@@ -27,6 +27,11 @@ final class InputMode {
         edit.apply();
     }
 
+    static boolean focused(SharedPreferences prefs) {
+        return !prefs.getBoolean("drag",false) && prefs.getBoolean(
+                prefs.getBoolean("scan",false) ? "scanWheel" : "touchWheel",false);
+    }
+
     int current() {
         return prefs.getBoolean("drag",false) ? 2 : prefs.getBoolean(ScanController.ENABLED,false) ? 1 : 0;
     }

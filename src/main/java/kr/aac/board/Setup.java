@@ -11,7 +11,7 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11, LAYOUT=12;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
     private int screen, speedParent, topic, fromScreen, fromY;
@@ -275,6 +275,25 @@ public final class Setup extends Activity {
             case SPEED:
                 speedScreen();
                 break;
+            case LAYOUT:
+                heading("그림을 어떻게 볼까요?");
+                note(mode.current()==1 ? "한 장씩 볼 때는 줄 선택 없이 가운데 그림만 강조해요." :
+                        "옆으로 밀거나 양옆을 눌러 이동해요. 가운데를 누르면 선택돼요.");
+                for (int i=0;i<2;i++) {
+                    boolean wheel=i==1;
+                    Runnable apply=()->{
+                        mode.prefs.edit().putBoolean(mode.current()==1 ? "scanWheel" : "touchWheel",wheel).apply();
+                        show(DETAIL);
+                    };
+                    row(wheel ? "한 장씩 보기" : "격자로 보기",null,null,InputMode.focused(mode.prefs)==wheel,apply);
+                    LinearLayout preview=Examples.layoutSample(ui,photos,cards,wheel,getResources().getConfiguration().screenWidthDp-64);
+                    ui.surface(preview,MIST);
+                    preview.setPadding(dp(6),dp(6),dp(6),dp(6));
+                    preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                    preview.setOnClickListener(v->apply.run());
+                    page.addView(preview,-1,-2);
+                }
+                break;
             case SIZE:
                 heading("얼마나 크게 볼까요?");
                 note(InputMode.NAMES[mode.current()]+"에서 영역과 낱말 크기를 바꿔요. 가로에서도 높이가 충분하면 세로와 같은 수로 보여요.");
@@ -293,7 +312,7 @@ public final class Setup extends Activity {
                     heading("터치를 어떻게 할까요?");
                     duration("머무르면 선택","마우스를 그림 위에 멈추면 골라요.","dwell");
                     row("방향키로 고르기",null,"보기",false,()->explain(Examples.index("방향키로 고르기")));
-                    toggle("떼는 곳에서 선택",null,"slide");
+                    if (!InputMode.focused(mode.prefs)) toggle("떼는 곳에서 선택",null,"slide");
                     duration("누르고 있을 시간",null,"hold");
                     duration("다음 터치까지 쉬는 시간",null,"block");
                     sizeOption();
@@ -305,7 +324,7 @@ public final class Setup extends Activity {
                     boolean manual=mode.prefs.getBoolean("manual",false);
                     if (!manual) speedRow();
                     toggle("스위치 두 개","켜면 다음을 눌러야 움직여요.","manual");
-                    toggle("줄부터 고르기",null,"rows");
+                    if (!InputMode.focused(mode.prefs)) toggle("줄부터 고르기",null,"rows");
                     if (manual) {
                         keyOption(true);
                         keyOption(false);
@@ -329,7 +348,8 @@ public final class Setup extends Activity {
                 break;
             case FIXED:
                 heading("어떤 말을 고정할까요?");
-                note("직접 누르기와 스캐닝에서 함께 써요. 스캔은 빈자리를 건너뛰어요.");
+                note(InputMode.focused(mode.prefs) ? "한 장씩 볼 때는 고정한 말이 영역보다 먼저 나와요." :
+                        "직접 누르기와 스캐닝에서 함께 써요. 스캔은 빈자리를 건너뛰어요.");
                 Shortcuts list=new Shortcuts(cards,mode.prefs);
                 for (int i=0;i<Shortcuts.SIZE;i++) {
                     int pos=i;
@@ -458,7 +478,10 @@ public final class Setup extends Activity {
     }
 
     private void sizeOption() {
-        row("카드 크기",null,InputMode.SIZES[InputMode.size(mode.prefs)],false,()->show(SIZE));
+        boolean focused=InputMode.focused(mode.prefs);
+        row("카드 보기",focused && mode.current()==1 ? "줄 선택은 격자에서만 써요." : null,
+                focused ? "한 장씩" : "격자",false,()->show(LAYOUT));
+        if (!focused) row("카드 크기",null,InputMode.SIZES[InputMode.size(mode.prefs)],false,()->show(SIZE));
     }
 
     private void keyOption(boolean move) {
@@ -688,7 +711,7 @@ public final class Setup extends Activity {
         if (screen==HELP) closeHelp();
         else if (screen==CHOICE) show(DETAIL);
         else if (screen==SPEED) show(speedParent);
-        else if (screen==SIZE) show(DETAIL);
+        else if (screen==SIZE || screen==LAYOUT) show(DETAIL);
         else if (screen==DETAIL) show(MODE);
         else if (!tour) show(HOME);
         else show(screen==TRY ? STYLE : screen-1);

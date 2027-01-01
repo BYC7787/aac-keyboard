@@ -22,7 +22,8 @@ final class Examples {
         {"머무르면 선택","포인터를 멈추면 선택돼요. 원이 차기 전에 벗어나면 취소돼요.","지나갈 때","머무를 때"},
         {"방향키로 고르기","첫 방향키로 시작하고 화살표로 이동해요.","방향키로 이동","Enter 또는 Space"},
         {"스캔 설정","한 스위치로 시작과 선택을 해요. 멈춘 뒤에는 계속을 누르세요.","시작하기","고르기"},
-        {"터치 조절","손가락으로 누르거나 포인터를 멈춰서 골라요.","직접 누르기","머무르기"}
+        {"터치 조절","손가락으로 누르거나 포인터를 멈춰서 골라요.","직접 누르기","머무르기"},
+        {"카드 보기","옆 그림으로 이동하고 가운데 그림을 선택해요.","격자로 보기","한 장씩 보기"}
     };
     static int index(String title) {
         for (int i=0;i<DATA.length;i++) if (DATA[i][0].equals(title)) return i;
@@ -84,12 +85,41 @@ final class Examples {
         }
         panel.addView(line,-1,-2);
     }
+    static LinearLayout layoutSample(Ui ui,Photos photos,Cards cards,boolean wheel,int width) {
+        LinearLayout result=ui.column();
+        for (int r=0;r<(wheel?1:2);r++) {
+            LinearLayout line=new LinearLayout(ui.context);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setBaselineAligned(false);
+            for (int j=0;j<(wheel?3:4);j++) {
+                Cards.Card card=cards.areas.get(1).children.get(4*r+j);
+                boolean main=wheel && j==1;
+                TextView t=ui.label("",main?17:13,INK);
+                t.setGravity(Gravity.CENTER);
+                t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                ui.surface(t,main ? TINT : WHITE);
+                int side=Math.min(main?92:wheel?46:36,width/(main?2:4)-12);
+                photos.show(t,card,photos.style(card),ui.dp(side),card.label);
+                t.setMinHeight(ui.dp(side+36));
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,main?2:1);
+                int m=ui.dp(2);
+                p.setMargins(m,m,m,m);
+                line.addView(t,p);
+            }
+            result.addView(line);
+        }
+        return result;
+    }
+
     View build() {
         panel.addView(label(DATA[topic][second?3:2],17,INK),-1,-2);
         ui.gap(panel,10);
         boolean buttons=topic==1 || topic==2 || topic==12;
         if (topic==1 && !second) { controls(); ui.gap(panel,5); }
-        pictures(topic==4 ? (second ? 2 : 4) : topic==8 ? (second ? 1 : 2) : 3);
+        if (topic==14) {
+            LinearLayout sample=layoutSample(ui,photos,cards,second,width-20);
+            panel.addView(sample);
+        } else pictures(topic==4 ? (second ? 2 : 4) : topic==8 ? (second ? 1 : 2) : 3);
         if (topic==3) pictures(3);
         if (buttons && (topic!=1 || second)) { ui.gap(panel,5); controls(); }
         String s="";

@@ -49,7 +49,21 @@ final class ScanController {
     private boolean cancelling;
     private final TextView cancel;
     TextView cancelButton() { return cancel; }
-    boolean rows() { return prefs.getBoolean("rows",false); }
+    private CardWheel wheel;
+    boolean rows() { return !InputMode.focused(prefs) && prefs.getBoolean("rows",false); }
+
+    void bindWheel(CardWheel strip) {
+        wheel=strip;
+        for (int i=0;i<strip.count();i++) add(strip.center());
+        strip.onMove(next->{
+            if (wheel!=strip) return;
+            timer.removeCallbacks(tick);
+            clear();
+            index=next;
+            strip.show(index);
+            if (running) highlight();
+        });
+    }
 
     private int endOfRow(int from) {
         int end=from+1;
@@ -120,6 +134,7 @@ final class ScanController {
 
     void reset() {
         stop();
+        wheel=null;
         targets.clear();
     }
 
@@ -198,6 +213,7 @@ final class ScanController {
     }
 
     private void highlight() {
+        if (wheel!=null && index<wheel.count()) wheel.show(index);
         TextView target = cancelling ? cancel : targets.get(index);
         int end=group() ? endOfRow(index) : index+1;
         for (int i=index;i<end;i++) {

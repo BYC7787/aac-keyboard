@@ -18,6 +18,7 @@ final class BoardAccess {
     private final ArrayList<ArrayList<TextView>> lines=new ArrayList<>();
     private TextView focus, hover;
     private int first;
+    private CardWheel wheel;
     private boolean armed;
     private final Rect latch=new Rect();
     private final int[] origin=new int[2];
@@ -34,34 +35,76 @@ final class BoardAccess {
         clearFocus();
         cancelHover();
         lines.clear();
+        wheel=null;
     }
 
     void end() {
         armed=false;
+        latch.setEmpty();
         reset();
     }
 
-    void bind(LinearLayout pins, LinearLayout bar, LinearLayout grid) {
-        row(pins,false);
-        row(bar,true);
+    void bindWheel(LinearLayout bar,CardWheel strip) {
+        wheel=strip;
+        row(bar);
         first=lines.size();
-        for (int i=0;i<grid.getChildCount();i++) row((LinearLayout)grid.getChildAt(i),false);
+        ArrayList<TextView> centerLine=new ArrayList<>();
+        centerLine.add(strip.center());
+        lines.add(centerLine);
+        if (armed) mark(strip.center());
+    }
+
+    void bind(LinearLayout pins, LinearLayout bar, LinearLayout grid) {
+        row(pins);
+        row(bar);
+        first=lines.size();
+        for (int i=0;i<grid.getChildCount();i++) row((LinearLayout)grid.getChildAt(i));
         if (armed && first<lines.size()) mark(lines.get(first).get(0));
     }
 
-    private void row(LinearLayout row,boolean control) {
+    private void row(LinearLayout row) {
         ArrayList<TextView> line=new ArrayList<>();
         for (int i=0;i<row.getChildCount();i++) {
             View child=row.getChildAt(i);
             if (!(child instanceof TextView) || !child.isClickable()) continue;
             TextView key=(TextView)child;
             line.add(key);
-            // Never trigger erase or the keyboard picker just by passing over it.
-            boolean canWait=!control || (i<row.getChildCount()-2);
-            key.setOnHoverListener((v,e)->pointer(key,e,canWait));
         }
         if (!line.isEmpty()) lines.add(line);
     }
+
+    // Android can deliver a synthetic exit from the old child after entering a
+    // new child. Resolve the final hit once per event, in screen coordinates.
+    void afterHover(MotionEvent e) {
+        if (!e.isFromSource(InputDevice.SOURCE_MOUSE)) return;
+        int action=e.getActionMasked();
+        int x=(int)e.getRawX(),y=(int)e.getRawY();
+        if (!latch.contains(x,y)) latch.setEmpty();
+        if (action==MotionEvent.ACTION_HOVER_EXIT || action==MotionEvent.ACTION_CANCEL || e.getButtonState()!=0) {
+            cancelHover();
+            return;
+        }
+        if (action!=MotionEvent.ACTION_HOVER_MOVE && action!=MotionEvent.ACTION_HOVER_ENTER) return;
+        if (armed) contact();
+        if (prefs.getInt("dwell",0)==0 || !latch.isEmpty()) return;
+        for (int i=0;i<lines.size();i++) {
+            ArrayList<TextView> line=lines.get(i);
+            for (int j=0;j<line.size();j++) {
+                TextView t=line.get(j);
+                if (wheel!=null && t!=wheel.center()) continue;
+                // The final two controls are keyboard switching and erase.
+                if (i==first-1 && j>=line.size()-2) continue;
+                if (!t.isShown() || !t.getLocalVisibleRect(visible)) continue;
+                t.getLocationOnScreen(origin);
+                if (visible.contains(x-origin[0],y-origin[1])) {
+                    if (hover!=t) beginHover(t);
+                    return;
+                }
+            }
+        }
+        cancelHover();
+    }
+    private final Rect visible=new Rect();
 
     void contact() {
         armed=false;
@@ -90,6 +133,7 @@ final class BoardAccess {
         return origin[0]+v.getWidth()/2;
     }
 
+    boolean usingKeys() { return armed; }
     boolean handles(int code) {
         if (first>=lines.size()) return false;
         if (code>=KEYCODE_DPAD_UP && code<=KEYCODE_DPAD_RIGHT) return true;
@@ -102,7 +146,7 @@ final class BoardAccess {
         if (focus==null) {
             armed=true;
             mark(lines.get(first).get(0));
-            return;
+            if (wheel==null) return;
         }
         if (code<KEYCODE_DPAD_UP || code>KEYCODE_DPAD_RIGHT) {
             focus.performClick();
@@ -113,6 +157,10 @@ final class BoardAccess {
         if (y>=lines.size()) return;
         ArrayList<TextView> line=lines.get(y);
         if (code==KEYCODE_DPAD_LEFT || code==KEYCODE_DPAD_RIGHT) {
+            if (wheel!=null && focus==wheel.center()) {
+                wheel.step(code==KEYCODE_DPAD_LEFT ? -1 : 1);
+                return;
+            }
             int x=line.indexOf(focus)+(code==KEYCODE_DPAD_LEFT ? -1 : 1);
             if (x>=0 && x<line.size()) mark(line.get(x));
             return;
@@ -128,28 +176,16 @@ final class BoardAccess {
         mark(nearest);
     }
 
-    private boolean pointer(TextView key,MotionEvent e,boolean canWait) {
-        if (!e.isFromSource(InputDevice.SOURCE_MOUSE) || e.getButtonState()!=0) return false;
-        int x=(int)e.getRawX(), y=(int)e.getRawY();
-        if (!latch.contains(x,y)) latch.setEmpty();
-        int action=e.getActionMasked();
-        if (action==MotionEvent.ACTION_HOVER_EXIT || action==MotionEvent.ACTION_CANCEL) {
-            if (hover==key) cancelHover();
-            return false;
-        }
-        if (action!=MotionEvent.ACTION_HOVER_ENTER && action!=MotionEvent.ACTION_HOVER_MOVE) return false;
-        if (hover==key) return false;
-        contact();
-        if (!canWait || !latch.isEmpty()) return false;
+    private void beginHover(TextView key) {
+        cancelHover();
         wait=prefs.getInt("dwell",0);
         if (wait==0 || Settings.Secure.getInt(ui.context.getContentResolver(),
-                "accessibility_autoclick_enabled",0)!=0) return false;
+                "accessibility_autoclick_enabled",0)!=0) return;
         hover=key;
         ring=new Ring(ui.dp(1));
         key.setForeground(ring);
         entered=SystemClock.uptimeMillis();
         key.postOnAnimation(progress);
-        return false;
     }
 
     void cancelHover() {
