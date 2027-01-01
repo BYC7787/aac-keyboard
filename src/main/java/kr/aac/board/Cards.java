@@ -26,6 +26,7 @@ final class Cards {
 
     final List<Card> areas = new ArrayList<>();
     Card area;
+    List<Card> deck;
 
     // IDs stay with the concept even if rows are reordered or new cards are added.
     Cards(InputStream input) throws IOException {
@@ -52,10 +53,11 @@ final class Cards {
         for (Card parent : areas) if (parent.children.isEmpty()) throw new IOException("Empty area " + parent.id);
     }
 
-    List<Card> visible() { return area == null ? areas : area.children; }
+    List<Card> visible() { return deck!=null ? deck : area == null ? areas : area.children; }
 
     String tap(int index) {
         Card chosen = visible().get(index);
+        if (deck!=null) return chosen.label+" ";
         if (area == null) {
             area = chosen;
             return null;

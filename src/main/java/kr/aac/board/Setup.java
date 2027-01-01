@@ -11,11 +11,16 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11, LAYOUT=12;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11, LAYOUT=12, STEPS=13, DECK=14, SETTINGS=15, ADVANCED=16, DEMOS=17;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
     private int screen, speedParent, topic, fromScreen, fromY;
     private ScrollView scroller;
+    private Deck editor;
+    private Bundle restored;
+    private int deckParent=STEPS, detailParent=MODE;
+    private LinearLayout homeLinks;
+    private Examples movie;
     private String choice;
     private Runnable preview;
     private final Handler timer=new Handler(Looper.getMainLooper());
@@ -46,6 +51,9 @@ public final class Setup extends Activity {
         tour=state==null ? !guide.getBoolean("seen",existing) : state.getBoolean("tour");
         if (!tour && !guide.contains("seen")) guide.edit().putBoolean("seen",true).apply();
         if (state!=null) {
+            deckParent=state.getInt("deckParent",STEPS);
+            detailParent=state.getInt("detailParent",MODE);
+            restored=state;
             topic=state.getInt("topic");
             fromScreen=state.getInt("fromScreen");
             fromY=state.getInt("fromY");
@@ -58,6 +66,9 @@ public final class Setup extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        if (editor!=null) editor.saveState(b);
+        b.putInt("deckParent",deckParent);
+        b.putInt("detailParent",detailParent);
         b.putInt("topic",topic);
         b.putInt("fromScreen",fromScreen);
         b.putInt("fromY",fromY);
@@ -168,23 +179,21 @@ public final class Setup extends Activity {
         line.setFocusable(true);
         ui.surface(line,WHITE);
         line.setOnClickListener(v -> click.run());
-        int help=Examples.index(title);
-        if (help<0 || value==null || screen==CHOICE) {
-            page.addView(line,-1,-2);
-            return;
-        }
-        LinearLayout pair=new LinearLayout(this);
-        pair.setGravity(Gravity.CENTER_VERTICAL);
-        pair.addView(line,new LinearLayout.LayoutParams(0,-2,1));
-        TextView info=ui.button("?",BLUE,WHITE,()->explain(help));
-        info.setContentDescription(title+" 비교 도움말");
-        info.setTextSize(18);
-        android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();
-        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        circle.setColor(TINT);
-        info.setBackground(new android.graphics.drawable.InsetDrawable(circle,dp(10)));
-        pair.addView(info,dp(48),dp(48));
-        page.addView(pair,-1,-2);
+        page.addView(line,-1,-2);
+    }
+
+    private void section(String label) {
+        space(22);
+        TextView name=text(label,14,MUTED,true);
+        if (Build.VERSION.SDK_INT>=28) name.setAccessibilityHeading(true);
+        page.addView(name);
+    }
+    private void openDeck(int parent) { deckParent=parent; show(DECK); }
+    private void openDetails(int parent) {detailParent=parent;show(DETAIL);}
+    private void playLink() {
+        TextView link=ui.button("사용법 보기  ›",BLUE,WHITE,()->show(DEMOS));
+        link.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        page.addView(link);
     }
 
     private void button(String label,Runnable action) {
@@ -206,6 +215,10 @@ public final class Setup extends Activity {
         finishPractice=null;
         if (preview!=null) timer.removeCallbacks(preview);
         preview=null;
+        if (movie!=null) movie.close();
+        movie=null;
+        editor=null;
+        homeLinks=null;
         screen=next;
         FrameLayout frame=new FrameLayout(this);
         frame.setBackgroundColor(WHITE);
@@ -220,6 +233,13 @@ public final class Setup extends Activity {
                 keyboardWasVisible=visible;
                 return i;
             });
+        }
+        if (next==DECK) {
+            editor=new Deck(ui,photos,cards,mode.prefs,frame,restored,()->show(deckParent),
+                    ()->show(tour ? MODE : HOME));
+            restored=null;
+            setContentView(frame);
+            return;
         }
         ScrollView scroll=new ScrollView(this);
         scroller=scroll;
@@ -238,18 +258,60 @@ public final class Setup extends Activity {
                 nav.addView(back,dp(52),-2);
             }
             nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
-            if (tour && next!=TRY && next!=HELP && next!=CHOICE) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
+            if (tour && (next==INTRO || next==STEPS || next==MODE || next==STYLE || next==CONNECT)) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
             page.addView(nav);
         }
         space(next==HOME ? 32 : 18);
         switch (next) {
             case INTRO:
                 heading("처음 오셨나요?");
-                note("그림을 고르면 글자가 돼요.\n나에게 편한 키보드를 같이 만들어 봐요.");
+                note("그림을 고르면 글자가 돼요.");
                 space(60);
                 samples(photos.base());
                 space(30);
-                button("시작하기",()->show(MODE));
+                button("시작하기",()->show(STEPS));
+                break;
+            case STEPS:
+                heading("그림을 어떻게 고를까요?");
+                space(12);
+                pathChoice(true);
+                space(24);
+                pathChoice(false);
+                break;
+            case SETTINGS:
+                heading("키보드 설정");
+                row("그림 고르기",null,Deck.active(mode.prefs) ? "한 단계" : "두 단계",false,()->show(STEPS));
+                row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
+                row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,
+                        mode.current()==2 ? detail() : InputMode.focused(mode.prefs) ? "한 장씩" : "격자",false,()->openDetails(SETTINGS));
+                section("그림카드");
+                row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
+                if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(SETTINGS));
+                else if (mode.current()!=2) {
+                    int n=new Shortcuts(cards,mode.prefs).count();
+                    row("자주 쓰는 말",null,n==0 ? "고정하기" : n+"개",false,()->show(FIXED));
+                }
+                if (!Deck.active(mode.prefs)) row("카드별 모양",null,"",false,()->new StylePicker(ui).areas());
+                if (active) row("키보드 전환",null,"",false,keyboard::showInputMethodPicker);
+                break;
+            case ADVANCED:
+                heading(mode.current()==0 ? "마우스와 방향키" : "스위치 연결");
+                if (mode.current()==0) {
+                    duration("머무르면 선택",null,"dwell");
+                    row("방향키로 고르기",null,"사용법",false,()->explain(11));
+                    row("머무르기 예시",null,"재생",false,()->explain(10));
+                } else {
+                    toggle("스위치 두 개","켜면 다음을 눌러야 움직여요.","manual");
+                    if (mode.prefs.getBoolean("manual",false)) {keyOption(true);keyOption(false);}
+                    row("스위치 사용법",null,"재생",false,()->explain(2));
+                }
+                break;
+            case DEMOS:
+                heading("어떻게 쓰나요?");
+                int[] topics=mode.current()==0 ? new int[]{13,14,4,5,6,7,10,11,8} :
+                        new int[]{12,0,2,3,1,9,14,4,8};
+                for (int t:topics) if (t!=8 || !Deck.active(mode.prefs))
+                    row(Examples.title(t),null,"보기",false,()->explain(t));
                 break;
             case MODE:
                 heading("어떻게 입력할래요?");
@@ -260,11 +322,11 @@ public final class Setup extends Activity {
                         show(MODE);
                     });
                 }
-                {
+                if (!tour) {
                     space(16);
-                    row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,mode.current()==2 ? detail() : "",false,()->show(DETAIL));
+                    row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,mode.current()==2 ? detail() : "",false,()->openDetails(MODE));
                 }
-                button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
+                button(tour ? "다음" : "확인",()->show(tour ? STYLE : SETTINGS));
                 break;
             case HELP:
                 helpScreen();
@@ -277,22 +339,9 @@ public final class Setup extends Activity {
                 break;
             case LAYOUT:
                 heading("그림을 어떻게 볼까요?");
-                note(mode.current()==1 ? "한 장씩 볼 때는 줄 선택 없이 가운데 그림만 강조해요." :
-                        "옆으로 밀거나 양옆을 눌러 이동해요. 가운데를 누르면 선택돼요.");
-                for (int i=0;i<2;i++) {
-                    boolean wheel=i==1;
-                    Runnable apply=()->{
-                        mode.prefs.edit().putBoolean(mode.current()==1 ? "scanWheel" : "touchWheel",wheel).apply();
-                        show(DETAIL);
-                    };
-                    row(wheel ? "한 장씩 보기" : "격자로 보기",null,null,InputMode.focused(mode.prefs)==wheel,apply);
-                    LinearLayout preview=Examples.layoutSample(ui,photos,cards,wheel,getResources().getConfiguration().screenWidthDp-64);
-                    ui.surface(preview,MIST);
-                    preview.setPadding(dp(6),dp(6),dp(6),dp(6));
-                    preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-                    preview.setOnClickListener(v->apply.run());
-                    page.addView(preview,-1,-2);
-                }
+                row("격자로 보기","여러 그림을 한눈에 봐요.",null,!InputMode.focused(mode.prefs),()->setLayout(false));
+                row("한 장씩 보기","가운데 그림을 크게 봐요.",null,InputMode.focused(mode.prefs),()->setLayout(true));
+                page.addView(ui.button("움직임 보기",BLUE,TINT,()->explain(14)),-1,-2);
                 break;
             case SIZE:
                 heading("얼마나 크게 볼까요?");
@@ -309,30 +358,27 @@ public final class Setup extends Activity {
                 break;
             case DETAIL:
                 if (mode.current()==0) {
-                    heading("터치를 어떻게 할까요?");
-                    duration("머무르면 선택","마우스를 그림 위에 멈추면 골라요.","dwell");
-                    row("방향키로 고르기",null,"보기",false,()->explain(Examples.index("방향키로 고르기")));
+                    heading("터치 조절");
+                    sizeOption();
+                    section("누르기");
                     if (!InputMode.focused(mode.prefs)) toggle("떼는 곳에서 선택",null,"slide");
                     duration("누르고 있을 시간",null,"hold");
                     duration("다음 터치까지 쉬는 시간",null,"block");
-                    sizeOption();
-                    button("확인",()->show(MODE));
+                    row("마우스와 방향키",null,"",false,()->show(ADVANCED));
+                    playLink();
                     break;
                 }
                 if (mode.current()==1) {
-                    heading("어떻게 이동할까요?");
+                    heading("스캔 설정");
                     boolean manual=mode.prefs.getBoolean("manual",false);
                     if (!manual) speedRow();
-                    toggle("스위치 두 개","켜면 다음을 눌러야 움직여요.","manual");
                     if (!InputMode.focused(mode.prefs)) toggle("줄부터 고르기",null,"rows");
-                    if (manual) {
-                        keyOption(true);
-                        keyOption(false);
-                    }
+                    toggle("한국어 미리듣기",null,"speak");
+                    row("스위치 연결",null,manual?"두 개":"한 개",false,()->show(ADVANCED));
+                    section("화면");
                     sizeOption();
                     row("조작 버튼 위치",null,mode.prefs.getBoolean("topControls",false) ? "위쪽" : "아래쪽",false,()->chooseSetting("topControls"));
-                    toggle("한국어 미리듣기",null,"speak");
-                    button("확인",()->show(MODE));
+                    playLink();
                     break;
                 }
                 heading("얼마나 밀까요?");
@@ -342,7 +388,7 @@ public final class Setup extends Activity {
                     int j=i;
                     row(labels[i],null,null,mode.shortMove()==(i==1),()->{
                         mode.shortMove(j==1);
-                        show(MODE);
+                        show(detailParent);
                     });
                 }
                 break;
@@ -357,7 +403,7 @@ public final class Setup extends Activity {
                     row((i+1)+"번 자리",null,word==null ? "말 고르기" : word.label,false,
                             ()->list.edit(this,pos,()->show(FIXED)),word);
                 }
-                button("완료",()->show(HOME));
+                button("완료",()->show(SETTINGS));
                 break;
             case STYLE:
                 heading("어떤 카드를 쓸래요?");
@@ -369,7 +415,7 @@ public final class Setup extends Activity {
                         show(STYLE);
                     });
                 }
-                button(tour ? "다음" : "확인",()->show(tour ? (active ? TRY : CONNECT) : HOME));
+                button(tour ? "다음" : "확인",()->show(tour ? (active ? TRY : CONNECT) : SETTINGS));
                 break;
             case CONNECT:
                 heading(enabled ? "그림키보드로 바꿀까요?" : "키보드를 켜 볼까요?");
@@ -377,8 +423,9 @@ public final class Setup extends Activity {
                 button(enabled ? "그림키보드 선택하기" : "설정 열기",this::connect);
                 break;
             case TRY:
-                heading("‘물’을 써 볼까요?");
-                note(new String[]{"음식을 누르고 물을 눌러 보세요.","시작을 누르고 음식과 물에 노란 테두리가 오면 선택을 누르세요.","오른쪽 위로 밀어 음식을 고른 다음 위로 밀어 물을 골라요."}[mode.current()]);
+                heading("한번 써 볼까요?");
+                if (Deck.active(mode.prefs)) note("내 카드에서 원하는 말을 골라 보세요.");
+                else note(new String[]{"음식을 누르고 물을 눌러 보세요.","시작을 누르고 음식과 물에 노란 테두리가 오면 선택을 누르세요.","오른쪽 위로 밀어 음식을 고른 다음 위로 밀어 물을 골라요."}[mode.current()]);
                 field(scroll);
                 button("완료",this::done);
                 break;
@@ -391,23 +438,62 @@ public final class Setup extends Activity {
                     space(6);
                     practiceBlock(scroll);
                 }
+                LinearLayout outer=page;
+                homeLinks=ui.column();
+                page.addView(homeLinks,-1,-2);
+                page=homeLinks;
                 space(24);
-                row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
+                String summary=InputMode.NAMES[mode.current()]+(Deck.active(mode.prefs) ? " · 한 단계" : " · 두 단계");
+                row("키보드 설정",summary,"",false,()->show(SETTINGS));
+                if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(HOME));
                 if (mode.current()==1 && !mode.prefs.getBoolean("manual",false)) speedRow();
-                row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
-                if (mode.current()!=2) {
-                    int n=new Shortcuts(cards,mode.prefs).count();
-                    row("자주 쓰는 말",null,n==0 ? "고정하기" : n+"개",false,()->show(FIXED));
-                }
-                row("카드별로 모양 바꾸기",null,"",false,()->new StylePicker(ui).areas());
-                if (active) {
-                    row("키보드 전환",null,"",false,keyboard::showInputMethodPicker);
-                }
+                page=outer;
         }
         page.setFocusableInTouchMode(true);
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void pathChoice(boolean single) {
+        Runnable go=()->{
+            if (single) openDeck(STEPS);
+            else {
+                mode.prefs.edit().putBoolean("singleStep",false).apply();
+                show(tour?MODE:SETTINGS);
+            }
+        };
+        LinearLayout box=ui.column();
+        box.setFocusable(true);
+        ui.surface(box,MIST);
+        box.setPadding(dp(18),dp(14),dp(18),dp(14));
+        String label=single?"그림을 바로 골라요":"종류부터 골라요";
+        String sub=single?"한 단계 · 추천 10장으로 시작":"두 단계 · 영역 12개와 낱말 101개";
+        box.addView(text(label,20,INK,true));
+        box.addView(text(sub,15,MUTED,false));
+        ui.gap(box,12);
+        LinearLayout line=new LinearLayout(this);
+        line.setGravity(Gravity.CENTER);
+        Cards.Card water=sampleCard();
+        for (int i=0;i<2;i++) {
+            if (i==0 && single) continue;
+            if (i==1 && !single) line.addView(text("   →   ",18,BLUE,true));
+            Cards.Card c=i==0?cards.areas.get(1):water;
+            TextView t=text("",14,INK,true);
+            t.setGravity(Gravity.CENTER);
+            photos.show(t,c,photos.style(c),dp(54),c.label);
+            line.addView(t,dp(80),-2);
+        }
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        box.addView(line,-1,-2);
+        box.setContentDescription(label+", "+sub);
+        box.setOnClickListener(v->go.run());
+        page.addView(box,-1,-2);
+    }
+
+    private void setLayout(boolean wheel) {
+        mode.prefs.edit().putBoolean(mode.current()==1 ? "scanWheel" : "touchWheel",wheel).apply();
+        show(DETAIL);
     }
 
     private void speedRow() {
@@ -432,6 +518,19 @@ public final class Setup extends Activity {
         }
         samples.setContentDescription("노란 테두리로 보는 스캔 속도 예시");
         page.addView(samples,-1,-2);
+        TextView control=ui.button("미리보기 멈춤",BLUE,WHITE,()->{});
+        control.setOnClickListener(v->{
+            if (control.isSelected()) {
+                control.setSelected(false);
+                control.setText("미리보기 멈춤");
+                preview.run();
+            } else {
+                control.setSelected(true);
+                control.setText("미리보기 재생");
+                timer.removeCallbacks(preview);
+            }
+        });
+        if (Examples.motionAllowed(this)) page.addView(control,-1,-2);
         space(26);
         TextView value=text("",32,BLUE,true);
         value.setGravity(Gravity.CENTER);
@@ -453,7 +552,7 @@ public final class Setup extends Activity {
                 for (int i=0;i<3;i++) samples.getChildAt(i).setForeground(
                         i==pos ? new ScanController.Marker(dp(1)) : null);
                 pos=(pos+1)%3;
-                timer.postDelayed(this,InputMode.DELAYS[mode.speed()]);
+                if (Examples.motionAllowed(Setup.this) && !control.isSelected()) timer.postDelayed(this,InputMode.DELAYS[mode.speed()]);
             }
         };
         Runnable refresh=()->{
@@ -474,6 +573,7 @@ public final class Setup extends Activity {
 
     @Override protected void onPause() {
         if (preview!=null) timer.removeCallbacks(preview);
+        if (movie!=null) movie.pause();
         super.onPause();
     }
 
@@ -497,7 +597,7 @@ public final class Setup extends Activity {
                     if (newCode==ScanController.code(mode.prefs,!move))
                         settings.putInt(move ? "pickKey" : "moveKey",code);
                     settings.putInt(move ? "moveKey" : "pickKey",newCode).apply();
-                    show(DETAIL);
+                    show(ADVANCED);
                 }).setNegativeButton("취소",null).show();
         });
     }
@@ -506,7 +606,7 @@ public final class Setup extends Activity {
         boolean on=mode.prefs.getBoolean(key,false);
         row(title,desc,on ? "켬" : "끔",on,()->{
             mode.prefs.edit().putBoolean(key,!on).apply();
-            show(DETAIL);
+            show(screen);
         });
     }
 
@@ -535,7 +635,7 @@ public final class Setup extends Activity {
             row(name,null,null,time==current,()->{
                 if (place) mode.prefs.edit().putBoolean(choice,time==1).apply();
                 else mode.prefs.edit().putInt(choice,time).apply();
-                show(DETAIL);
+                show(dwell?ADVANCED:DETAIL);
             });
         }
     }
@@ -556,31 +656,8 @@ public final class Setup extends Activity {
     private void helpScreen() {
         heading(Examples.title(topic));
         note(Examples.note(topic));
-        int width=getResources().getConfiguration().screenWidthDp-48;
-        boolean side=width>=560*getResources().getConfiguration().fontScale;
-        int w=side ? (width-12)/2 : width;
-        Examples left=new Examples(ui,photos,cards,topic,false,w);
-        Examples right=new Examples(ui,photos,cards,topic,true,w);
-        LinearLayout pair=new LinearLayout(this);
-        pair.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        pair.setBaselineAligned(false);
-        for (Examples example:new Examples[]{left,right}) {
-            if (example==right) pair.addView(new Space(this),dp(12),dp(12));
-            if (side) pair.addView(example.build(),new LinearLayout.LayoutParams(0,-2,1));
-            else pair.addView(example.build(),-1,-2);
-        }
-        page.addView(pair,-1,-2);
-        if (left.animate()) {
-            preview=new Runnable() {
-                int tick;
-                public void run() {
-                    left.draw(tick);
-                    right.draw(tick++);
-                    timer.postDelayed(this,100);
-                }
-            };
-            preview.run();
-        }
+        movie=new Examples(ui,photos,cards,topic);
+        movie.attach(page);
         button("닫기",this::closeHelp);
     }
 
@@ -598,8 +675,8 @@ public final class Setup extends Activity {
         LinearLayout example=new LinearLayout(this);
         example.setGravity(Gravity.CENTER_VERTICAL);
         example.setBaselineAligned(false);
-        for (Cards.Card group:cards.areas) for (Cards.Card c:group.children) {
-            if (!c.id.equals("14") && !c.id.equals("52")) continue;
+        java.util.ArrayList<Cards.Card> samples=Deck.active(mode.prefs)?Deck.saved(cards,mode.prefs):Deck.words(cards,"14,52");
+        for (Cards.Card c:samples.subList(0,Math.min(2,samples.size()))) {
             TextView v=text("",15,INK,true);
             v.setGravity(Gravity.CENTER);
             photos.show(v,c,photos.style(c),dp(70),c.label);
@@ -629,6 +706,7 @@ public final class Setup extends Activity {
             scroll.scrollTo(0,0);
         };
         practice.setOnFocusChangeListener((v,focused)->{
+            if (homeLinks!=null) homeLinks.setVisibility(focused ? View.GONE : View.VISIBLE);
             open.setVisibility(focused ? View.GONE : View.VISIBLE);
             example.setVisibility(focused ? View.GONE : View.VISIBLE);
         });
@@ -709,11 +787,15 @@ public final class Setup extends Activity {
     @Override public void onBackPressed() {
         if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
         if (screen==HELP) closeHelp();
-        else if (screen==CHOICE) show(DETAIL);
+        else if (screen==DECK) show(deckParent);
+        else if (screen==CHOICE) show("dwell".equals(choice)?ADVANCED:DETAIL);
         else if (screen==SPEED) show(speedParent);
-        else if (screen==SIZE || screen==LAYOUT) show(DETAIL);
-        else if (screen==DETAIL) show(MODE);
-        else if (!tour) show(HOME);
+        else if (screen==SIZE || screen==LAYOUT || screen==ADVANCED || screen==DEMOS) show(DETAIL);
+        else if (screen==DETAIL) show(detailParent);
+        else if (screen==SETTINGS) show(HOME);
+        else if (!tour) show(SETTINGS);
+        else if (screen==STEPS) show(INTRO);
+        else if (screen==MODE) show(Deck.active(mode.prefs)?DECK:STEPS);
         else show(screen==TRY ? STYLE : screen-1);
     }
 }

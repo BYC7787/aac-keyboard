@@ -43,6 +43,9 @@ final class Photos {
     String override(Cards.Card card) { return settings.getString(card.id,null); }
 
     String style(Cards.Card card) {
+        SharedPreferences options=context.getSharedPreferences("input_mode",Context.MODE_PRIVATE);
+        if (Deck.active(options) && options.contains("face_"+card.id))
+            return options.getString("face_"+card.id,base());
         String override = override(card);
         return override == null ? base() : override;
     }

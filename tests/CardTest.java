@@ -59,6 +59,19 @@ public class CardTest {
         check("물 ".equals(board.tap(0)),"음식 → 물");
         board.tap(9);
         check("쉬는 시간 ".equals(board.tap(4)),"학교 → 쉬는 시간");
+        board.deck = new java.util.ArrayList<>();
+        for (Cards.Card area : board.areas) board.deck.addAll(area.children);
+        java.util.Collections.reverse(board.deck);
+        for (int i=0; i<board.deck.size(); i++) {
+            Cards.Card card=board.deck.get(i);
+            check(board.visible().get(i)==card && (card.label+" ").equals(board.tap(i))
+                    && board.area==null,"One step "+card.id);
+        }
+        board.deck=java.util.Collections.singletonList(board.areas.get(1).children.get(0));
+        check("물 ".equals(board.tap(0)) && "물 ".equals(board.tap(0)), "Single card");
+        board.deck=null;
+        check(board.tap(1)==null && "물 ".equals(board.tap(0)), "Two steps restored");
+        System.out.println("One step: reversed order, repeated single card and restore OK");
         checkLongLists();
         System.out.println(expected.size() + " images OK, long lists OK");
     }

@@ -247,7 +247,10 @@ public final class PictureKeyboard extends InputMethodService {
     private void refresh() {
         touch.cancel();
         access.reset();
+        cards.deck=Deck.active(options) ? Deck.saved(cards,options) : null;
+        if (cards.deck!=null) cards.area=null;
         boolean first = cards.area == null;
+        boolean groups=first && cards.deck==null;
         title.setText(first ? "" : cards.area.label);
         title.setTextColor(WHITE);
         ui.surface(title,BLUE);
@@ -275,7 +278,7 @@ public final class PictureKeyboard extends InputMethodService {
         }
         boolean scanning = scan.enabled();
         boolean focused=InputMode.focused(options);
-        if (!focused) showFixed(scanning);
+        if (!focused && cards.deck==null) showFixed(scanning);
         if (scanning && fixed.getVisibility()==View.VISIBLE) {
             int h=getResources().getConfiguration().screenHeightDp;
             int limit=compact ? Math.max(InputMode.size(options)>0 ? 88 : 104,h-270) : Math.max(222,h-424);
@@ -286,6 +289,11 @@ public final class PictureKeyboard extends InputMethodService {
         int columns=sizeMode==2 ? 2 : large ? 3 : compact ? 6 : 4;
         int rows=large ? (compact ? 1 : 2) : compact ? 2 : 3;
         boolean slide=!scanning && options.getBoolean("slide",false);
+        if (cards.deck!=null && !large && cards.deck.size()<=6) {
+            columns=Math.min(cards.deck.size(),compact ? 6 : cards.deck.size()<=4 ? 2 : 3);
+            rows=(cards.deck.size()+columns-1)/columns;
+            large=true;
+        }
         int capacity=rows*columns;
         int count=cards.visible().size();
         boolean paged=!focused && (slide || large) && count>capacity;
@@ -363,7 +371,7 @@ public final class PictureKeyboard extends InputMethodService {
             String word = card.label;
             key.setTextSize(large ? 16+sizeMode : compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
-            float measured = key.getPaint().measureText(first ? word+" ›" : word);
+            float measured = key.getPaint().measureText(groups ? word+" ›" : word);
             int available = ui.dp(width-10);
             if (measured > available) {
                 key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
@@ -372,12 +380,17 @@ public final class PictureKeyboard extends InputMethodService {
             int size = Math.min(ui.dp(Math.min(large ? 96+24*sizeMode : 78,width-12)),height - key.getLineHeight() - ui.dp(scanning && large ? 18 : 12));
             boolean shortKey=compact && height<=ui.dp(52);
             key.setPadding(0,ui.dp(shortKey ? 1 : 5),0,ui.dp(shortKey ? 1 : scanning && large ? 5 : 2));
+            if (!shortKey && cards.deck!=null && cards.deck.size()<=6) {
+                size=Math.min(ui.dp(Math.min(180,width-16)),height-key.getLineHeight()-ui.dp(26));
+                int inset=Math.max(0,(height-size-key.getLineHeight()-ui.dp(8))/2);
+                key.setPadding(0,inset,0,inset);
+            }
             key.setCompoundDrawablePadding(ui.dp(2));
-            String caption=first ? word+" ›" : word;
+            String caption=groups ? word+" ›" : word;
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),caption);
             if (shortKey) inline(key,card,caption,width,20);
-            if (first) key.setTextColor(0xff184f9c);
-            key.setContentDescription(word + (first ? " 영역" : " 입력"));
+            if (groups) key.setTextColor(0xff184f9c);
+            key.setContentDescription(word + (groups ? " 영역" : " 입력"));
 
             if (scanning) scan.add(key);
             else if (slide || options.getInt("hold",0)>0 || options.getInt("block",0)>0)
@@ -397,7 +410,7 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void showWheel(boolean first,boolean scanning) {
         java.util.ArrayList<Cards.Card> list=new java.util.ArrayList<>();
-        if (first) {
+        if (first && cards.deck==null) {
             Shortcuts shortcuts=new Shortcuts(cards,options);
             for (int i=0;i<Shortcuts.SIZE;i++) {
                 Cards.Card pin=shortcuts.get(i);
@@ -408,7 +421,7 @@ public final class PictureKeyboard extends InputMethodService {
         list.addAll(cards.visible());
         int height=scroll.getLayoutParams().height;
         int initial=first && !scanning ? wheelArea : 0;
-        wheel=new CardWheel(ui,photos,options,list,pins,first ? null : cards.area.label,
+        wheel=new CardWheel(ui,photos,options,list,pins,cards.deck!=null ? "내 카드" : first ? null : cards.area.label,
                 height,compact,initial,index->{
             if (!scanning) {
                 long now=android.os.SystemClock.uptimeMillis();
@@ -510,8 +523,10 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     private void choose(int index) {
-        if (cards.area==null) areaPage = page;
-        page = 0;
+        if (cards.deck==null) {
+            if (cards.area==null) areaPage = page;
+            page = 0;
+        }
         String text = cards.tap(index);
         InputConnection editor = getCurrentInputConnection();
         if (text != null && editor != null) editor.commitText(text,1);
