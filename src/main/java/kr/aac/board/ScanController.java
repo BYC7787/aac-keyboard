@@ -24,7 +24,27 @@ final class ScanController {
         return manual() ? code==code(prefs,true) || code==code(prefs,false)
                 : code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER || code==KeyEvent.KEYCODE_SPACE;
     }
+    private TextView guarded;
+    private boolean dialog;
+    private int pending=-1;
+    private long began;
+    private boolean safe;
+    void guardAction(TextView target){guarded=target;}
+    void invalidatePress(){safe=false;}
+    void protect(TextView target){guarded=target;dialog=true;}
+    private boolean sensitive(){
+        return guarded!=null && running && !targets.isEmpty() && targets.get(index)==guarded;
+    }
+    private void arm(int code){
+        pending=code;safe=true;began=android.os.SystemClock.uptimeMillis();
+    }
+    void release(int code,boolean valid){
+        if(pending!=code)return;
+        pending=-1;
+        if(valid && safe && sensitive() && android.os.SystemClock.uptimeMillis()-began<650)press();
+    }
     void input(int code) {
+        if(sensitive() && !(manual() && code==code(prefs,true))){arm(code);return;}
         if (manual() && code==code(prefs,true)) next(); else press();
     }
     private long lastNext=-1000;
@@ -71,9 +91,9 @@ final class ScanController {
         return end;
     }
     private boolean group() {
-        if (!rows() || rowStart>=0) return false;
+        if (dialog || !rows() || rowStart>=0) return false;
         TextView t=targets.get(index);
-        return t!=pause && t.getParent()!=controls;
+        return t!=pause && t.getParent()!=controls && t.getParent()!=select.getParent();
     }
     private void leaveRow() {
         clear();
@@ -106,6 +126,13 @@ final class ScanController {
         select.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         // Act on contact, so releasing after a step cannot choose a different card.
         select.setOnTouchListener((v,event) -> {
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN && sensitive()){arm(-2);return true;}
+            if(pending==-2){
+                boolean inside=event.getX()>=0 && event.getX()<v.getWidth() && event.getY()>=0 && event.getY()<v.getHeight();
+                if(!inside || event.getPointerCount()!=1 || event.getActionMasked()==MotionEvent.ACTION_CANCEL)pending=-1;
+                else if(event.getActionMasked()==MotionEvent.ACTION_UP)release(-2,true);
+                return true;
+            }
             if (event.getActionMasked()==MotionEvent.ACTION_DOWN) v.performClick();
             return true;
         });
@@ -134,11 +161,13 @@ final class ScanController {
 
     void reset() {
         stop();
+        dialog=false;guarded=null;pending=-1;
         wheel=null;
         targets.clear();
     }
 
     void stop() {
+        pending=-1;safe=false;
         cues.quiet();
         if (!enabled() || !prefs.getBoolean("speak",false)) cues.close();
         timer.removeCallbacks(tick);
@@ -203,6 +232,7 @@ final class ScanController {
     }
 
     private void clear() {
+        safe=false;
         if (targets.isEmpty()) return;
         int end=group() ? endOfRow(index) : index+1;
         for (int i=index;i<end;i++) {

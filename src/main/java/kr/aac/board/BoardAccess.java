@@ -92,8 +92,8 @@ final class BoardAccess {
             for (int j=0;j<line.size();j++) {
                 TextView t=line.get(j);
                 if (wheel!=null && t!=wheel.center()) continue;
-                // The final two controls are keyboard switching and erase.
-                if (i==first-1 && j>=line.size()-2) continue;
+                // The last three controls change keyboards, erase or invoke the editor.
+                if (i==first-1 && j>=line.size()-3) continue;
                 if (!t.isShown() || !t.getLocalVisibleRect(visible)) continue;
                 t.getLocationOnScreen(origin);
                 if (visible.contains(x-origin[0],y-origin[1])) {
@@ -133,6 +133,7 @@ final class BoardAccess {
         return origin[0]+v.getWidth()/2;
     }
 
+    boolean focusedOn(TextView key){return armed && focus==key;}
     boolean usingKeys() { return armed; }
     boolean handles(int code) {
         if (first>=lines.size()) return false;

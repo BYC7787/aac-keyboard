@@ -106,10 +106,15 @@ final class DragPad extends LinearLayout {
         center.setText(hint);
     }
 
+    private boolean moved;
+    void select(){
+        if(active>=0 && pointer<0 && isShown())choose.accept(start+active);
+        else center.announceForAccessibility("먼저 그림을 짚어 주세요");
+    }
     @Override public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
         if (action==MotionEvent.ACTION_DOWN) {
-            pointer = e.getPointerId(0);
+            moved=false;pointer = e.getPointerId(0);
             x = endX = e.getX();
             y = endY = e.getY();
             mark(-1);
@@ -123,10 +128,20 @@ final class DragPad extends LinearLayout {
         endX = e.getX();
         endY = e.getY();
         boolean inside = endX>=0 && endY>=0 && endX<getWidth() && endY<getHeight();
+        moved |= Math.hypot(endX-x,endY-y)>ViewConfiguration.get(getContext()).getScaledTouchSlop();
         int dir = inside ? direction(endX-x,endY-y) : -1;
         if (action==MotionEvent.ACTION_UP) {
             cancel();
             if (dir>=0 && isShown()) choose.accept(start+dir);
+            else if(!moved && inside){
+                for(int i=0;i<keys.length;i++){
+                    if(keys[i]==null)continue;
+                    Rect rect=new Rect();
+                    keys[i].getDrawingRect(rect);
+                    offsetDescendantRectToMyCoords(keys[i],rect);
+                    if(rect.contains((int)endX,(int)endY)){mark(i);break;}
+                }
+            }
         } else mark(dir);
         return true;
     }
