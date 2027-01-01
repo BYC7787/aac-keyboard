@@ -11,7 +11,7 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
     private int screen;
@@ -74,6 +74,10 @@ public final class Setup extends Activity {
     private void note(String s) { page.addView(text(s,16,MUTED,false)); space(18); }
 
     private void row(String title,String detail,String value,boolean selected,Runnable click) {
+        row(title,detail,value,selected,click,null);
+    }
+
+    private void row(String title,String detail,String value,boolean selected,Runnable click,Cards.Card pin) {
         LinearLayout line=new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setMinimumHeight(dp(detail==null ? 66 : 86));
@@ -84,6 +88,32 @@ public final class Setup extends Activity {
             line.addView(new Visuals.Example(this,index),dp(width),dp(width*60/76));
             line.addView(new Space(this),dp(16),1);
             line.setMinimumHeight(dp(105));
+        }
+        if (screen==FIXED) {
+            TextView sample=text("",16,MUTED,false);
+            sample.setGravity(Gravity.CENTER);
+            sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (pin!=null) {
+                if (Cards.ORIGINAL.equals(photos.style(pin))) {
+                    sample.setText(pin.emoji);
+                    sample.setTextSize(26);
+                } else photos.show(sample,pin,photos.style(pin),dp(42),"");
+            } else {
+                ui.surface(sample,MIST);
+                sample.setText("+");
+                sample.setTextSize(22);
+            }
+            line.addView(sample,dp(42),dp(42));
+            line.addView(new Space(this),dp(14),1);
+        }
+        if (screen==SIZE && value==null) {
+            int i=java.util.Arrays.asList(InputMode.SIZES).indexOf(title);
+            TextView sample=text("",14,INK,false);
+            sample.setGravity(Gravity.CENTER);
+            sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            photos.show(sample,sampleCard(),photos.style(sampleCard()),dp(34+16*i),"");
+            line.addView(sample,dp(76),dp(80));
+            line.addView(new Space(this),dp(14),1);
         }
         if (screen==STYLE && value==null) {
             int index=java.util.Arrays.asList(NAMES).indexOf(title);
@@ -201,13 +231,26 @@ public final class Setup extends Activity {
                 }
                 button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
                 break;
+            case SIZE:
+                heading("얼마나 크게 볼까요?");
+                note(InputMode.NAMES[mode.current()]+"에서 영역과 낱말 크기를 바꿔요. 가로에서도 높이가 충분하면 세로와 같은 수로 보여요.");
+                String[] counts={"한 화면에 12장","세로 6장 · 가로 3장","세로 4장 · 가로 2장"};
+                for (int i=0;i<3;i++) {
+                    int value=i;
+                    row(InputMode.SIZES[i],counts[i],null,InputMode.size(mode.prefs)==i,()->{
+                        mode.size(value);
+                        show(SIZE);
+                    });
+                }
+                button("확인",()->show(DETAIL));
+                break;
             case DETAIL:
                 if (mode.current()==0) {
                     heading("터치를 어떻게 할까요?");
                     toggle("떼는 곳에서 선택","누른 채 다른 그림으로 옮겨 보세요. 그림 밖에서 떼면 취소돼요.","slide");
                     duration("누르고 있을 시간","마지막 그림에서 이 시간만큼 머문 뒤 떼세요.","hold");
                     duration("다음 터치까지 쉬는 시간","입력 직후 다시 눌리는 걸 막아요.","block");
-                    toggle("큰 카드","한 화면에 여섯 장씩 보여요.","large");
+                    sizeOption();
                     button("확인",()->show(MODE));
                     break;
                 }
@@ -226,6 +269,7 @@ public final class Setup extends Activity {
                                 mode.speed(i); d.dismiss(); show(DETAIL);
                             }).setNegativeButton("취소",null).show());
                     }
+                    sizeOption();
                     toggle("한국어 미리듣기","강조된 이름을 읽어요. 기기에 한국어 음성이 없으면 소리가 나지 않아요.","speak");
                     button("확인",()->show(MODE));
                     break;
@@ -244,13 +288,13 @@ public final class Setup extends Activity {
                 break;
             case FIXED:
                 heading("어떤 말을 고정할까요?");
-                note("직접 누르기에서 그림판 위에 한 줄로 보여요. 빈자리는 그대로 남아요.");
+                note("직접 누르기와 스캐닝에서 함께 써요. 스캔은 빈자리를 건너뛰어요.");
                 Shortcuts list=new Shortcuts(cards,mode.prefs);
                 for (int i=0;i<Shortcuts.SIZE;i++) {
                     int pos=i;
                     Cards.Card word=list.get(i);
                     row((i+1)+"번 자리",null,word==null ? "말 고르기" : word.label,false,
-                            ()->list.edit(this,pos,()->show(FIXED)));
+                            ()->list.edit(this,pos,()->show(FIXED)),word);
                 }
                 button("완료",()->show(HOME));
                 break;
@@ -289,7 +333,7 @@ public final class Setup extends Activity {
                 space(24);
                 row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
                 row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
-                if (mode.current()==0) {
+                if (mode.current()!=2) {
                     int n=new Shortcuts(cards,mode.prefs).count();
                     row("자주 쓰는 말",null,n==0 ? "고정하기" : n+"개",false,()->show(FIXED));
                 }
@@ -302,6 +346,10 @@ public final class Setup extends Activity {
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void sizeOption() {
+        row("카드 크기",null,InputMode.SIZES[InputMode.size(mode.prefs)],false,()->show(SIZE));
     }
 
     private void keyOption(boolean move) {
@@ -466,7 +514,8 @@ public final class Setup extends Activity {
 
     @Override public void onBackPressed() {
         if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
-        if (screen==DETAIL) show(MODE);
+        if (screen==SIZE) show(DETAIL);
+        else if (screen==DETAIL) show(MODE);
         else if (!tour) show(HOME);
         else show(screen==TRY ? STYLE : screen-1);
     }

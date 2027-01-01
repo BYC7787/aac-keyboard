@@ -204,16 +204,27 @@ public final class PictureKeyboard extends InputMethodService {
             return;
         }
         boolean scanning = scan.enabled();
-        if (!scanning) showFixed();
-        boolean large=!scanning && options.getBoolean("large",false);
+        showFixed(scanning);
+        int sizeMode=InputMode.size(options);
+        boolean large=sizeMode>0;
+        int columns=sizeMode==2 ? 2 : large ? 3 : compact ? 6 : 4;
+        int rows=large ? (compact ? 1 : 2) : compact ? 2 : 3;
         boolean slide=!scanning && options.getBoolean("slide",false);
-        int capacity=large ? 6 : 12;
+        int capacity=rows*columns;
         int count=cards.visible().size();
         boolean paged=(slide || large) && count>capacity;
         int pages=(count+capacity-1)/capacity;
         if (!paged || page>=pages) page=0;
         int start=page*capacity;
         int end=paged ? Math.min(start+capacity,count) : count;
+        TextView turn=null;
+        if (paged) {
+            turn=ui.button((scanning ? "" : "다음 ")+(page+1)+"/"+pages+(scanning ? " ›" : ""),BLUE,TINT,()->{
+                page=(page+1)%pages;
+                refresh();
+            });
+            turn.setContentDescription((page+1)+"쪽, 전체 "+pages+"쪽, 다음 페이지");
+        }
         if (scanning) {
             if (scan.manual()) addKey(bar,ui.button("다음",BLUE,TINT,scan::next),48,1);
             addKey(bar,scan.button(),48,scan.manual() ? 1 : 1.45f);
@@ -222,6 +233,7 @@ public final class PictureKeyboard extends InputMethodService {
                 title.setContentDescription(cards.area.label + "에서 뒤로");
                 addKey(bar,title,48,1);
             }
+            if (paged) addKey(bar,turn,48,1);
             if (scan.rows()) addKey(bar,scan.cancelButton(),48,1);
             if (!scan.manual()) addKey(bar,scan.pauseButton(),48,1);
         } else {
@@ -230,10 +242,7 @@ public final class PictureKeyboard extends InputMethodService {
                 if (paged) title.setText("뒤로");
                 addKey(bar,title,48,1.2f);
             }
-            if (paged) addKey(bar,ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,()->{
-                page=(page+1)%pages;
-                refresh();
-            }),48,1.65f);
+            if (paged) addKey(bar,turn,48,1.65f);
         }
         addKey(bar,picker,48,1.15f);
         addKey(bar,delete,48,1.15f);
@@ -248,9 +257,7 @@ public final class PictureKeyboard extends InputMethodService {
             }
         }
         grid.removeAllViews();
-        int columns = large ? 3 : compact ? 6 : 4;
         // Keep the same hit boxes when a group has fewer words than the home grid.
-        int rows = compact || large ? 2 : 3;
         int height = scroll.getLayoutParams().height / rows - ui.dp(4);
         LinearLayout row = null;
         for (int i=start;i<end;i++) {
@@ -267,7 +274,7 @@ public final class PictureKeyboard extends InputMethodService {
             addKey(row,key,Math.round(height/ui.context.getResources().getDisplayMetrics().density),1);
             Cards.Card card = cards.visible().get(i);
             String word = card.label;
-            key.setTextSize(compact ? 14 : word.length() >= 4 ? 14 : 17);
+            key.setTextSize(large ? 16+sizeMode : compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
             float measured = key.getPaint().measureText(first ? word+" ›" : word);
             int available = ui.dp(width-10);
@@ -275,8 +282,8 @@ public final class PictureKeyboard extends InputMethodService {
                 key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
                         key.getTextSize()*available/measured);
             }
-            int size = Math.min(ui.dp(Math.min(large ? 112 : 78,width-12)),height - key.getLineHeight() - ui.dp(12));
-            key.setPadding(0,ui.dp(5),0,ui.dp(2));
+            int size = Math.min(ui.dp(Math.min(large ? 96+24*sizeMode : 78,width-12)),height - key.getLineHeight() - ui.dp(scanning && large ? 18 : 12));
+            key.setPadding(0,ui.dp(5),0,ui.dp(scanning && large ? 5 : 2));
             key.setCompoundDrawablePadding(ui.dp(2));
             String caption=first ? word+" ›" : word;
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),caption);
@@ -289,6 +296,7 @@ public final class PictureKeyboard extends InputMethodService {
         }
         scroll.scrollTo(0,0);
         if (scanning) {
+            if (paged) scan.add(turn);
             if (!first) scan.add(title);
             if (!scan.manual()) scan.add(scan.pauseButton());
             scan.add(delete);
@@ -297,10 +305,11 @@ public final class PictureKeyboard extends InputMethodService {
         }
     }
 
-    private void showFixed() {
+    private void showFixed(boolean scanning) {
         Shortcuts pins=new Shortcuts(cards,options);
         if (pins.count()==0) return;
         fixed.setVisibility(View.VISIBLE);
+        fixed.setContentDescription("자주 쓰는 말");
         for (int i=0;i<Shortcuts.SIZE;i++) {
             Cards.Card word=pins.get(i);
             if (word==null) {
@@ -321,8 +330,29 @@ public final class PictureKeyboard extends InputMethodService {
             float measured=key.getPaint().measureText(word.label);
             if (measured>ui.dp(width-8)) key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
                     key.getTextSize()*ui.dp(width-8)/measured);
-            photos.show(key,word,photos.style(word),ui.dp(compact ? 24 : 35),word.label);
-            key.setOnTouchListener(touch);
+            int iconSize=compact ? 32 : 35;
+            if (scanning && !compact) iconSize=Math.min(iconSize,Math.max(20,52-Math.round(
+                    key.getLineHeight()/getResources().getDisplayMetrics().density)));
+            photos.show(key,word,photos.style(word),ui.dp(iconSize),word.label);
+            if (compact) {
+                // In a short window the marker needs clear space above and below the label.
+                android.graphics.drawable.Drawable icon=key.getCompoundDrawables()[1];
+                android.text.SpannableString label=new android.text.SpannableString(
+                        (icon==null ? word.emoji : " ")+"  "+word.label);
+                if (icon!=null) {
+                    key.setCompoundDrawables(null,null,null,null);
+                    label.setSpan(new android.text.style.ImageSpan(icon,android.os.Build.VERSION.SDK_INT>=29
+                            ? android.text.style.ImageSpan.ALIGN_CENTER : android.text.style.ImageSpan.ALIGN_BOTTOM),
+                            0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                int available=ui.dp(width-24)-(icon==null ? 0 : ui.dp(iconSize));
+                float text=key.getPaint().measureText(label.toString());
+                if (text>available) key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                        key.getTextSize()*available/text);
+                key.setText(label);
+            }
+            if (scanning) scan.add(key);
+            else key.setOnTouchListener(touch);
             addKey(fixed,key,compact ? 48 : 64,1);
         }
     }

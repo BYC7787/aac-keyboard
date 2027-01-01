@@ -13,6 +13,20 @@ final class InputMode {
         prefs = context.getSharedPreferences("input_mode",Context.MODE_PRIVATE);
     }
 
+    static final String[] SIZES={"기본","크게","아주 크게"};
+
+    static int size(SharedPreferences prefs) {
+        if (prefs.getBoolean("scan",false)) return prefs.getInt("scanSize",0);
+        return prefs.getBoolean("extra",false) ? 2 : prefs.getBoolean("large",false) ? 1 : 0;
+    }
+
+    void size(int value) {
+        SharedPreferences.Editor edit=prefs.edit();
+        if (current()==1) edit.putInt("scanSize",value);
+        else edit.putBoolean("large",value>0).putBoolean("extra",value==2);
+        edit.apply();
+    }
+
     int current() {
         return prefs.getBoolean("drag",false) ? 2 : prefs.getBoolean(ScanController.ENABLED,false) ? 1 : 0;
     }

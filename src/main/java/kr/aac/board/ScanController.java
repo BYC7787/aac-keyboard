@@ -190,8 +190,12 @@ final class ScanController {
             t.setSelected(true);
             t.setForeground(new Marker(ui.dp(1)));
         }
-        CharSequence name = group() ? (((ViewGroup)target.getParent().getParent())
-                .indexOfChild((View)target.getParent())+1)+"번째 줄" : target.getContentDescription();
+        CharSequence name=target.getContentDescription();
+        if (group()) {
+            View line=(View)target.getParent();
+            name=line.getContentDescription();
+            if (name==null) name=(((ViewGroup)line.getParent()).indexOfChild(line)+1)+"번째 줄";
+        }
         if (name==null) name = target.getText();
         Visuals.control(select,"선택");
         select.setContentDescription("선택, " + name);
@@ -202,7 +206,7 @@ final class ScanController {
     }
 
     private void reveal(TextView target) {
-        if (target.getParent()==select.getParent()) return;
+        if (target.getParent()==select.getParent() || target.getParent().getParent()!=viewport.getChildAt(0)) return;
         if (!target.isLaidOut()) {
             target.post(() -> {
                 if (target.isSelected() && target.isLaidOut()) reveal(target);
