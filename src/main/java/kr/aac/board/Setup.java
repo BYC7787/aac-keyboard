@@ -11,7 +11,7 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
     private int screen;
@@ -24,6 +24,8 @@ public final class Setup extends Activity {
     private SharedPreferences guide;
     private LinearLayout page;
     private EditText practice;
+    private boolean keyboardWasVisible;
+    private Runnable finishPractice;
     private String draft="";
 
     @Override public void onCreate(Bundle state) {
@@ -76,6 +78,26 @@ public final class Setup extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setMinimumHeight(dp(detail==null ? 66 : 86));
         line.setPadding(0,dp(10),0,dp(10));
+        if (screen==MODE && value==null) {
+            int index=java.util.Arrays.asList(InputMode.NAMES).indexOf(title);
+            int width=Math.min(76,getResources().getConfiguration().screenWidthDp/5);
+            line.addView(new Visuals.Example(this,index),dp(width),dp(width*60/76));
+            line.addView(new Space(this),dp(16),1);
+            line.setMinimumHeight(dp(105));
+        }
+        if (screen==STYLE && value==null) {
+            int index=java.util.Arrays.asList(NAMES).indexOf(title);
+            TextView sample=text("",15,INK,false);
+            sample.setGravity(Gravity.CENTER);
+            sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            photos.show(sample,sampleCard(),STYLES[index],dp(50),"");
+            if (index==2) {
+                sample.setText(sampleCard().emoji);
+                sample.setTextSize(34);
+            }
+            line.addView(sample,dp(64),dp(60));
+            line.addView(new Space(this),dp(14),1);
+        }
         LinearLayout copy=ui.column();
         copy.addView(text(title,18,selected ? BLUE : INK,true));
         if (detail!=null) {
@@ -118,6 +140,8 @@ public final class Setup extends Activity {
             keyboard.hideSoftInputFromWindow(practice.getWindowToken(),0);
             practice=null;
         }
+        keyboardWasVisible=false;
+        finishPractice=null;
         screen=next;
         FrameLayout frame=new FrameLayout(this);
         frame.setBackgroundColor(WHITE);
@@ -126,6 +150,10 @@ public final class Setup extends Activity {
             frame.setOnApplyWindowInsetsListener((v,i)->{
                 Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 v.setPadding(a.left,a.top,a.right,a.bottom);
+                boolean visible=i.isVisible(WindowInsets.Type.ime());
+                if (keyboardWasVisible && !visible && finishPractice!=null)
+                    v.post(finishPractice);
+                keyboardWasVisible=visible;
                 return i;
             });
         }
@@ -214,11 +242,21 @@ public final class Setup extends Activity {
                     });
                 }
                 break;
+            case FIXED:
+                heading("어떤 말을 고정할까요?");
+                note("직접 누르기에서 그림판 위에 한 줄로 보여요. 빈자리는 그대로 남아요.");
+                Shortcuts list=new Shortcuts(cards,mode.prefs);
+                for (int i=0;i<Shortcuts.SIZE;i++) {
+                    int pos=i;
+                    Cards.Card word=list.get(i);
+                    row((i+1)+"번 자리",null,word==null ? "말 고르기" : word.label,false,
+                            ()->list.edit(this,pos,()->show(FIXED)));
+                }
+                button("완료",()->show(HOME));
+                break;
             case STYLE:
                 heading("어떤 카드를 쓸래요?");
-                note("모양이 달라도 같은 글자가 입력돼요.");
-                samples(photos.base());
-                space(20);
+                note("같은 말도 이렇게 다르게 보여요.");
                 for (int i=0;i<3;i++) {
                     int j=i;
                     row(NAMES[i],i==1 ? "AI로 만든 사진이에요." : null,null,photos.base().equals(STYLES[i]),()->{
@@ -245,12 +283,16 @@ public final class Setup extends Activity {
                     note(enabled ? "그림키보드를 선택하면 바로 쓸 수 있어요." : "먼저 설정에서 그림키보드를 켜 주세요.");
                     button(enabled ? "그림키보드 선택하기" : "설정 열기",this::connect);
                 } else {
-                    space(12);
-                    field(scroll);
+                    space(6);
+                    practiceBlock(scroll);
                 }
                 space(24);
                 row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
                 row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
+                if (mode.current()==0) {
+                    int n=new Shortcuts(cards,mode.prefs).count();
+                    row("자주 쓰는 말",null,n==0 ? "고정하기" : n+"개",false,()->show(FIXED));
+                }
                 row("카드별로 모양 바꾸기",null,"",false,()->new StylePicker(ui).areas());
                 if (active) {
                     row("키보드 전환",null,"",false,keyboard::showInputMethodPicker);
@@ -305,6 +347,54 @@ public final class Setup extends Activity {
         return mode.current()==1 ? InputMode.SPEEDS[mode.speed()] : mode.shortMove() ? "짧게 밀기" : "보통 거리";
     }
 
+    private Cards.Card sampleCard() {
+        for (Cards.Card group:cards.areas)
+            for (Cards.Card c:group.children) if (c.id.equals("14")) return c;
+        return cards.areas.get(0).children.get(0);
+    }
+
+    private void practiceBlock(ScrollView scroll) {
+        LinearLayout example=new LinearLayout(this);
+        example.setGravity(Gravity.CENTER_VERTICAL);
+        example.setBaselineAligned(false);
+        for (Cards.Card group:cards.areas) for (Cards.Card c:group.children) {
+            if (!c.id.equals("14") && !c.id.equals("52")) continue;
+            TextView v=text("",15,INK,true);
+            v.setGravity(Gravity.CENTER);
+            photos.show(v,c,photos.style(c),dp(70),c.label);
+            v.setCompoundDrawablePadding(dp(4));
+            example.addView(v,dp(92),-2);
+        }
+        example.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        example.setGravity(Gravity.CENTER);
+        page.addView(example,-1,-2);
+        space(20);
+        TextView open=ui.button("그림으로 말해 보기",WHITE,BLUE,()->{
+            practice.setVisibility(View.VISIBLE);
+            practice.requestFocus();
+            practice.post(()->keyboard.showSoftInput(practice,InputMethodManager.SHOW_IMPLICIT));
+        });
+        open.setMinHeight(dp(56));
+        open.setTextSize(18);
+        page.addView(open,-1,-2);
+        field(scroll);
+        practice.setVisibility(View.GONE);
+        EditText editor=practice;
+        finishPractice=()->{
+            if (editor!=practice || keyboardWasVisible) return;
+            editor.clearFocus();
+            editor.setVisibility(View.GONE);
+            open.setText(editor.length()==0 ? "그림으로 말해 보기" : "다시 연습하기");
+            scroll.scrollTo(0,0);
+        };
+        practice.setOnFocusChangeListener((v,focused)->{
+            open.setVisibility(focused ? View.GONE : View.VISIBLE);
+            example.setVisibility(focused ? View.GONE : View.VISIBLE);
+        });
+        example.setOnClickListener(v->open.performClick());
+        example.setFocusable(false);
+    }
+
     private void samples(String style) {
         LinearLayout strip=new LinearLayout(this);
         strip.setBaselineAligned(false);
@@ -326,7 +416,7 @@ public final class Setup extends Activity {
         e.setId(android.R.id.edit);
         e.setText(draft);
         e.setSelection(draft.length());
-        e.setHint("여기서 연습해 보세요");
+        e.setHint("고른 말이 여기에 보여요");
         e.setHintTextColor(MUTED);
         e.setTextColor(INK);
         e.setTextSize(18);

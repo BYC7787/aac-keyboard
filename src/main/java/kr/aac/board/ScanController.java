@@ -95,6 +95,8 @@ final class ScanController {
         cancel.setContentDescription("줄 선택 취소");
         cancel.setVisibility(View.GONE);
         pause = ui.button("멈춤",INK,WHITE,this::pause);
+        Visuals.decorate(select);
+        Visuals.decorate(pause);
         pause.setContentDescription("순차 스캐닝 일시정지");
         select.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) {}
@@ -127,7 +129,7 @@ final class ScanController {
     }
 
     private void label(String text) {
-        select.setText(text);
+        Visuals.control(select,text);
         select.setContentDescription("순차 스캐닝 " + text);
     }
 
@@ -191,7 +193,7 @@ final class ScanController {
         CharSequence name = group() ? (((ViewGroup)target.getParent().getParent())
                 .indexOfChild((View)target.getParent())+1)+"번째 줄" : target.getContentDescription();
         if (name==null) name = target.getText();
-        select.setText("선택");
+        Visuals.control(select,"선택");
         select.setContentDescription("선택, " + name);
         if (prefs.getBoolean("speak",false)) cues.say(name.toString());
         reveal(target);

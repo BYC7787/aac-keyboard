@@ -12,6 +12,7 @@ final class TouchAccess implements View.OnTouchListener {
     private final SharedPreferences prefs;
     private final Ui ui;
     private final LinearLayout grid;
+    LinearLayout fixed;
     private final Rect bounds = new Rect();
     private TextView candidate;
     private long entered, last = -3000;
@@ -39,9 +40,11 @@ final class TouchAccess implements View.OnTouchListener {
     void cancel() { tracking=false; clear(); }
 
     private TextView hit(int x,int y) {
-        for (int i=0;i<grid.getChildCount();i++) {
-            LinearLayout row=(LinearLayout)grid.getChildAt(i);
+        for (int i=-1;i<grid.getChildCount();i++) {
+            LinearLayout row=i<0 ? fixed : (LinearLayout)grid.getChildAt(i);
+            if (row==null || !row.isShown()) continue;
             for (int j=0;j<row.getChildCount();j++) {
+                if (!(row.getChildAt(j) instanceof TextView)) continue;
                 TextView key=(TextView)row.getChildAt(j);
                 if (key.getGlobalVisibleRect(bounds)) {
                     int[] pos=new int[2];

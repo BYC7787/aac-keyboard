@@ -4,7 +4,7 @@ import android.content.*;
 
 final class InputMode {
     static final String[] NAMES = {"직접 누르기","순차 스캐닝","드래그"};
-    static final String[] INFO = {"원하는 그림을 손으로 눌러요.","노란 테두리가 오면 버튼 하나로 골라요.","원하는 방향으로 밀고 손을 떼요."};
+    static final String[] INFO = {"그림을 바로 눌러요.","노란 테두리가 오면 선택해요.","화살표 방향으로 밀고 떼요."};
     static final int[] DELAYS = {1000,1500,2000,3000};
     static final String[] SPEEDS = {"1초","1.5초","2초","3초"};
     final SharedPreferences prefs;

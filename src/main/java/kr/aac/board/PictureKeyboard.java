@@ -17,7 +17,7 @@ public final class PictureKeyboard extends InputMethodService {
     private Ui ui;
     private Photos photos;
     private boolean compact;
-    private LinearLayout bar, board;
+    private LinearLayout bar, board, fixed;
     private DragPad padView;
     private int page, areaPage;
     private TextView picker, delete;
@@ -132,6 +132,9 @@ public final class PictureKeyboard extends InputMethodService {
                 return insets;
             });
         }
+        fixed=new LinearLayout(this);
+        fixed.setBaselineAligned(false);
+        board.addView(fixed);
         bar = new LinearLayout(this);
         bar.setBaselineAligned(false);
         board.addView(bar);
@@ -145,10 +148,16 @@ public final class PictureKeyboard extends InputMethodService {
             erase();
             if (scan.running()) refresh();
         });
+        Visuals.decorate(picker);
+        Visuals.decorate(delete);
+        Visuals.decorate(title);
+        picker.setContentDescription("키보드 바꾸기");
+        delete.setContentDescription("한 글자 지우기");
         scroll = new ScrollView(this);
         scan = new ScanController(ui,options,scroll);
         grid = ui.column();
         touch = new TouchAccess(ui,grid,options);
+        touch.fixed=fixed;
         scroll.addView(grid);
         int height = getResources().getConfiguration().screenHeightDp;
         int panel = compact ? 138 : Math.min(324, Math.max(246, height * 38 / 100));
@@ -174,9 +183,9 @@ public final class PictureKeyboard extends InputMethodService {
     private void refresh() {
         touch.cancel();
         boolean first = cards.area == null;
-        title.setText(first ? "" : "‹  "+cards.area.label);
-        title.setTextColor(BLUE);
-        ui.surface(title,TINT);
+        title.setText(first ? "" : cards.area.label);
+        title.setTextColor(WHITE);
+        ui.surface(title,BLUE);
         title.setClickable(!first);
         title.setFocusable(!first);
         boolean resume = scan.running();
@@ -188,11 +197,14 @@ public final class PictureKeyboard extends InputMethodService {
             padView = null;
         }
         scroll.setVisibility(View.VISIBLE);
+        fixed.removeAllViews();
+        fixed.setVisibility(View.GONE);
         if (options.getBoolean("drag",false)) {
             showDirections(first);
             return;
         }
         boolean scanning = scan.enabled();
+        if (!scanning) showFixed();
         boolean large=!scanning && options.getBoolean("large",false);
         boolean slide=!scanning && options.getBoolean("slide",false);
         int capacity=large ? 6 : 12;
@@ -215,7 +227,7 @@ public final class PictureKeyboard extends InputMethodService {
         } else {
             title.setContentDescription(first ? null : cards.area.label+"에서 뒤로");
             if (!first) {
-                if (paged) title.setText("‹ 뒤로");
+                if (paged) title.setText("뒤로");
                 addKey(bar,title,48,1.2f);
             }
             if (paged) addKey(bar,ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,()->{
@@ -237,7 +249,8 @@ public final class PictureKeyboard extends InputMethodService {
         }
         grid.removeAllViews();
         int columns = large ? 3 : compact ? 6 : 4;
-        int rows = Math.min(compact || large ? 2 : 3,(end-start+columns-1)/columns);
+        // Keep the same hit boxes when a group has fewer words than the home grid.
+        int rows = compact || large ? 2 : 3;
         int height = scroll.getLayoutParams().height / rows - ui.dp(4);
         LinearLayout row = null;
         for (int i=start;i<end;i++) {
@@ -256,7 +269,7 @@ public final class PictureKeyboard extends InputMethodService {
             String word = card.label;
             key.setTextSize(compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
-            float measured = key.getPaint().measureText(word);
+            float measured = key.getPaint().measureText(first ? word+" ›" : word);
             int available = ui.dp(width-10);
             if (measured > available) {
                 key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
@@ -265,7 +278,9 @@ public final class PictureKeyboard extends InputMethodService {
             int size = Math.min(ui.dp(Math.min(large ? 112 : 78,width-12)),height - key.getLineHeight() - ui.dp(12));
             key.setPadding(0,ui.dp(5),0,ui.dp(2));
             key.setCompoundDrawablePadding(ui.dp(2));
-            photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),word);
+            String caption=first ? word+" ›" : word;
+            photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),caption);
+            if (first) key.setTextColor(0xff184f9c);
             key.setContentDescription(word + (first ? " 영역" : " 입력"));
 
             if (scanning) scan.add(key);
@@ -282,11 +297,41 @@ public final class PictureKeyboard extends InputMethodService {
         }
     }
 
+    private void showFixed() {
+        Shortcuts pins=new Shortcuts(cards,options);
+        if (pins.count()==0) return;
+        fixed.setVisibility(View.VISIBLE);
+        for (int i=0;i<Shortcuts.SIZE;i++) {
+            Cards.Card word=pins.get(i);
+            if (word==null) {
+                addKey(fixed,new Space(this),48,1);
+                continue;
+            }
+            TextView key=ui.button("",INK,WHITE,()->{
+                InputConnection editor=getCurrentInputConnection();
+                if (editor!=null) editor.commitText(word.label+" ",1);
+                cards.area=null;
+                page=0;
+                refresh();
+            });
+            key.setContentDescription("고정한 말, "+word.label+" 입력");
+            key.setTextSize(14);
+            key.setIncludeFontPadding(false);
+            int width=(getResources().getConfiguration().screenWidthDp-10)/4;
+            float measured=key.getPaint().measureText(word.label);
+            if (measured>ui.dp(width-8)) key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    key.getTextSize()*ui.dp(width-8)/measured);
+            photos.show(key,word,photos.style(word),ui.dp(compact ? 24 : 35),word.label);
+            key.setOnTouchListener(touch);
+            addKey(fixed,key,compact ? 48 : 64,1);
+        }
+    }
+
     private void showDirections(boolean first) {
         scroll.setVisibility(View.GONE);
         int pages = (cards.visible().size()+7)/8;
         if (page>=pages) page = 0;
-        title.setText(first ? "영역" : "‹ 뒤로");
+        title.setText(first ? "영역" : "뒤로");
         title.setContentDescription(first ? "영역 선택" : "영역으로 돌아가기");
         title.setCompoundDrawablesRelative(null,null,null,null);
         title.setPadding(0,0,0,0);
