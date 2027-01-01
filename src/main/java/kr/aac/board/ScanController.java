@@ -24,16 +24,16 @@ final class ScanController {
         return manual() ? code==code(prefs,true) || code==code(prefs,false)
                 : code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER || code==KeyEvent.KEYCODE_SPACE;
     }
-    private TextView guarded;
+    private TextView guarded,instantDelete;
     private boolean dialog;
     private int pending=-1;
     private long began;
     private boolean safe;
-    void guardAction(TextView target){guarded=target;}
+    void guardAction(TextView target,TextView erase){guarded=target;instantDelete=erase;}
     void invalidatePress(){safe=false;}
     void protect(TextView target){guarded=target;dialog=true;}
     private boolean sensitive(){
-        return guarded!=null && running && !targets.isEmpty() && targets.get(index)==guarded;
+        return guarded!=null && running && !targets.isEmpty() && (targets.get(index)==guarded || targets.get(index)==instantDelete);
     }
     private void arm(int code){
         pending=code;safe=true;began=android.os.SystemClock.uptimeMillis();
@@ -161,7 +161,7 @@ final class ScanController {
 
     void reset() {
         stop();
-        dialog=false;guarded=null;pending=-1;
+        dialog=false;guarded=null;instantDelete=null;pending=-1;
         wheel=null;
         targets.clear();
     }

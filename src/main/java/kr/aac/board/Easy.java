@@ -110,17 +110,26 @@ final class Easy {
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(ui.label(name,18,selected?BLUE:INK),new LinearLayout.LayoutParams(0,-2,1));
         if(selected)head.addView(ui.label("✓",21,BLUE));
-        box.addView(head);
+        boolean grid=sample!=null && !key.equals("style");
+        LinearLayout copy=grid?ui.column():box;
+        if(grid){
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+            box.addView(new Space(ui.context),dp(10),1);
+            box.addView(sample,dp(96),-2);
+        }
+        copy.addView(head);
         TextView detail=ui.label(info,15,MUTED);
         detail.setTypeface(android.graphics.Typeface.DEFAULT);
         detail.setPadding(0,dp(3),0,0);
-        box.addView(detail);
+        copy.addView(detail);
         if(strip!=null)box.addView(new Space(ui.context),new LinearLayout.LayoutParams(-1,0,1));
-        if(sample!=null){ui.gap(box,10);box.addView(sample);}
+        if(sample!=null && !grid){ui.gap(box,10);box.addView(sample);}
         box.setFocusable(true);
         box.setSelected(selected);
         if(selected)box.setTag("easySelected");
-        box.setContentDescription(name+", "+info+(sample==null?"":", 물, 사과, 화장실"));
+        box.setContentDescription(name+", "+info+(!key.equals("style")?"":", 물, 사과, 화장실"));
         box.setAccessibilityDelegate(new View.AccessibilityDelegate(){
             @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo n){
                 super.onInitializeAccessibilityNodeInfo(v,n);
@@ -139,8 +148,35 @@ final class Easy {
     }
     private void option(String key,int i,String name,String info){panel(key,i,name,info,null);}
     private LinearLayout strip;
+    static final String DIRECT="종류를 기억하기 부담스러울 때 좋아요. 자주 쓰는 말만 담아 한 번에 골라요.";
+    static final String GROUP="종류로 찾을 수 있고 다양한 말이 필요할 때 좋아요. 음식 → 물처럼 두 번 눌러 101개 말을 써요.";
+    static final String[] COUNTS={"최대 12장","세로 6장 · 가로 3장","세로 4장 · 가로 2장"};
+    static String wheelInfo(int method){
+        return "여러 그림이 복잡할 때 좋아요. 이전·현재·다음 중 가운데만 크게 보여요. "+
+            (method==0?"옆으로 밀고 가운데를 눌러요.":method==1?"자동으로 넘어가면 선택을 눌러요.":"다음으로 넘기고 선택을 눌러요.")+
+            " 멀리 있는 말은 더 많이 넘겨야 해요.";
+    }
+    LinearLayout sizeSample(int i){
+        LinearLayout frame=ui.column();
+        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        int cols=4-i,rows=i==0?3:2,side=dp(96/cols);
+        for(int r=0;r<rows;r++){
+            LinearLayout line=new LinearLayout(ui.context);
+            line.setGravity(Gravity.CENTER);
+            line.setBaselineAligned(false);
+            for(int j=0;j<cols;j++){
+                TextView tile=ui.label("",12,INK);
+                tile.setGravity(Gravity.CENTER);
+                Cards.Card card=cards.areas.get(r*cols+j);
+                photos.show(tile,card,photos.style(card),side-dp(3),"");
+                line.addView(tile,side,side);
+            }
+            frame.addView(line);
+        }
+        return frame;
+    }
     private void styles(){
-        String[] lines={"AI로 간단하게 그렸어요.","AI로 사진처럼 만들었어요.","기기마다 모양이 달라요."};
+        String[] lines={"AI로 간단하게 그렸어요.","AI로 사진처럼 만들었어요.","이모지는 기기마다 모양이 다를 수 있어요."};
         int w=ui.context.getResources().getConfiguration().screenWidthDp;
         if(w>=730){
             strip=new LinearLayout(ui.context);
@@ -170,7 +206,7 @@ final class Easy {
             case "position":return "어디가 손에 잘 닿나요?";
             case "speed":return "얼마나 기다려 줄까요?";
             case "dwell":return "마우스를 어떻게 쓸까요?";
-            case "release":return "어디에서 손을 뗄까요?";
+            case "release":return "어떻게 결정할까요?";
             case "erase":return "한 번에 얼마나 지울까요?";
             case "repeat":return "꾹 누르면 계속 지울까요?";
             case "drag":return "얼마나 밀면 편할까요?";
@@ -182,15 +218,15 @@ final class Easy {
         switch(key){
             case "method":return new int[]{13,12,2,15}[get(key)];
             case "position":return 1;
-            case "speed":return 0;
+            case "speed":return -1;
             case "dwell":return 10;
             case "release":return 5;
             case "erase":return 16;
             case "repeat":return 17;
             case "path":return 18;
-            case "style":return 19;
+            case "style":return -1;
             case "drag":return 22;
-            case "scanView":case "touchView":return get(key)==3?14:4;
+            case "scanView":case "touchView":return get(key)==3?14:-1;
             default:return -1;
         }
     }
@@ -203,7 +239,7 @@ final class Easy {
             case "position":return i==0?"아래쪽":"위쪽";
             case "speed":return InputMode.SPEEDS[i]+"마다";
             case "dwell":return i==0?"누르기 또는 클릭":InputMode.SPEEDS[i/500-1]+" 머무르기";
-            case "release":return i==1?"떼는 곳에서":"누른 자리에서";
+            case "release":return i==1?"손을 뗀 곳":"클릭한 자리";
             case "erase":return i==1?"카드 한 장씩":"한 글자씩";
             case "repeat":return i==1?"켜짐":"꺼짐";
             case "drag":return i==1?"짧게":"보통";
@@ -217,43 +253,29 @@ final class Easy {
                 option(key,0,METHODS[0],"손가락이나 마우스로 그림을 눌러요.");
                 option(key,1,METHODS[1],"노란 테두리가 오면 선택만 눌러요.");
                 option(key,2,METHODS[2],"다음으로 옮기고 선택으로 결정해요.");
-                option(key,3,METHODS[3],"가운데에서 그림 쪽으로 밀고 떼요.");
+                option(key,3,METHODS[3],"그림 쪽으로 밀고 떼요. 오른쪽은 다음 쪽이에요.");
                 break;
             case "path":
-                option(key,0,"그림을 바로 골라요","내 카드 "+count()+"장에서 원하는 말을 한 번에 골라요.");
+                option(key,0,"그림을 바로 골라요",count()+"장 · "+DIRECT);
                 if(get(key)==0){
                     page.addView(ui.button("내 카드 고르기  ›",BLUE,TINT,editDeck));
                     ui.gap(page,18);
                 }
-                option(key,1,"종류부터 골라요","음식 → 물처럼 나누어 101개 말을 찾아요.");
+                option(key,1,"종류부터 골라요",GROUP);
                 break;
             case "style":styles();break;
-            case "speed":
-                TextView speed=ui.label(InputMode.SPEEDS[get(key)],34,BLUE);
-                speed.setGravity(Gravity.CENTER);
-                ui.gap(page,26);page.addView(speed);ui.gap(page,26);
-                LinearLayout bar=new LinearLayout(ui.context);
-                for(int dir:new int[]{-1,1}){
-                    int next=get(key)+dir;
-                    TextView b=ui.button(dir<0?"−  더 빠르게":"+  더 천천히",BLUE,TINT,()->pick(key,next));
-                    if(next<0||next>=InputMode.DELAYS.length){b.setEnabled(false);b.setAlpha(.4f);}
-                    bar.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-                    if(dir<0)bar.addView(new Space(ui.context),dp(10),1);
-                }
-                page.addView(bar);ui.gap(page,18);
-                page.addView(ui.label("처음엔 1.5초로 시작해 보세요.",15,MUTED));break;
             case "position":
                 option(key,0,"아래쪽","휴대폰을 쥔 손 가까이에 둬요.");
                 option(key,1,"위쪽","그림 위로 조작 버튼을 옮겨요.");break;
             case "release":
-                option(key,0,"누른 자리에서 골라요","다른 그림으로 옮기면 취소돼요.");
-                option(key,1,"손을 뗀 곳에서 골라요","누른 채 옮겨요. 그림 밖에서 떼면 취소돼요.");
+                option(key,0,"클릭하면 입력해요","같은 그림을 눌렀다 떼요. 옆으로 옮기면 취소돼요.");
+                option(key,1,"손을 떼면 입력해요","누른 채 옮겨요. 그림 밖에서 떼면 취소돼요.");
                 break;
             case "erase":
                 option(key,0,"한 글자씩","공백도 한 글자로 지워요.");
                 option(key,1,"카드 한 장씩","‘쉬는 시간’과 뒤의 공백을 한 번에 지워요.");
                 page.addView(ui.label("이전 글이나 커서를 옮긴 뒤에는 한 글자씩 지워요.",15,MUTED));
-                if(scan())page.addView(ui.label("스캔 중에는 확인 후 한 번만 지워요.",15,MUTED));
+                if(scan())page.addView(ui.label(get("scanView")==3?"한 장씩 보기에서는 바로 한 번 지워요.":"격자에서는 확인 후 한 번 지워요.",15,MUTED));
                 break;
             case "repeat":
                 option(key,0,"한 번만 지워요","오래 눌러도 한 번만 지워요.");
@@ -273,7 +295,7 @@ final class Easy {
                 for(String k:route()){
                     if(k.equals("review"))break;
                     String label=k.equals("erase")?"지우기":k.equals("repeat")?"연속 지우기":
-                            k.equals("release")?"손 떼기":k.equals("dwell")?"마우스":k.equals("drag")?"미는 거리":names[n];
+                            k.equals("release")?"결정 방법":k.equals("dwell")?"마우스":k.equals("drag")?"미는 거리":names[n];
                     if(k.equals("position"))label="버튼 위치";
                     n++;
                     LinearLayout row=new LinearLayout(ui.context);
@@ -285,10 +307,8 @@ final class Easy {
                 ui.gap(page,18);
                 page.addView(ui.label("따로 정한 카드 모양은 그대로예요.",15,MUTED));break;
             default:
-                option(key,0,VIEWS[0],"한 화면에 최대 12장을 봐요.");
-                option(key,1,VIEWS[1],"세로로 최대 6장을 봐요.");
-                option(key,2,VIEWS[2],"세로로 최대 4장을 봐요.");
-                option(key,3,VIEWS[3],"가운데 그림만 크게 봐요."+(scan() && p.getBoolean("rows",false)?" 줄 선택은 잠시 쉬어요.":""));
+                for(int j=0;j<3;j++)panel(key,j,VIEWS[j],COUNTS[j],sizeSample(j));
+                option(key,3,VIEWS[3],wheelInfo(get("method"))+(scan() && p.getBoolean("rows",false)?" 줄 선택은 잠시 쉬어요.":""));
         }
     }
 }

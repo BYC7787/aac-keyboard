@@ -27,7 +27,7 @@ final class DragPad extends LinearLayout {
         super(ui.context);
         this.ui = ui;
         this.choose = choose;
-        start = page*8;
+        start = page*7;
         threshold = Math.max(ViewConfiguration.get(getContext()).getScaledTouchSlop()*2,
                 ui.dp(shortMove ? 18 : 36));
         setOrientation(VERTICAL);
@@ -47,10 +47,20 @@ final class DragPad extends LinearLayout {
             int dir = ORDER[i];
             View slot;
             if (dir<0) slot = center;
-            else if (start+dir>=cards.visible().size()) slot = new Space(getContext());
+            else if(dir==2) {
+                if(cards.visible().size()>7){
+                    TextView next=ui.button("→ 다음",BLUE,WHITE,()->choose.accept(-1));
+                    next.setTag("→ 다음");
+                    next.setContentDescription("오른쪽으로 밀어 다음 쪽 보기");
+                    next.setTextSize(compact?14:18);
+                    keys[dir]=next;
+                    slot=next;
+                }else slot=new Space(getContext());
+            }
+            else if (index(dir)>=cards.visible().size()) slot = new Space(getContext());
             else {
-                Cards.Card card = cards.visible().get(start+dir);
-                TextView key = ui.button("",INK,WHITE,() -> choose.accept(start+dir));
+                Cards.Card card = cards.visible().get(index(dir));
+                TextView key = ui.button("",INK,WHITE,() -> choose.accept(index(dir)));
                 key.setContentDescription(NAME[dir]+" 방향, "+card.label);
                 key.setIncludeFontPadding(false);
                 key.setTextSize(compact || card.label.length()>=4 ? 13 : 15);
@@ -106,15 +116,13 @@ final class DragPad extends LinearLayout {
         center.setText(hint);
     }
 
-    private boolean moved;
-    void select(){
-        if(active>=0 && pointer<0 && isShown())choose.accept(start+active);
-        else center.announceForAccessibility("먼저 그림을 짚어 주세요");
+    private int index(int dir){
+        return dir==2 ? -1 : start+dir-(dir>2?1:0);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
         if (action==MotionEvent.ACTION_DOWN) {
-            moved=false;pointer = e.getPointerId(0);
+            pointer = e.getPointerId(0);
             x = endX = e.getX();
             y = endY = e.getY();
             mark(-1);
@@ -128,20 +136,10 @@ final class DragPad extends LinearLayout {
         endX = e.getX();
         endY = e.getY();
         boolean inside = endX>=0 && endY>=0 && endX<getWidth() && endY<getHeight();
-        moved |= Math.hypot(endX-x,endY-y)>ViewConfiguration.get(getContext()).getScaledTouchSlop();
         int dir = inside ? direction(endX-x,endY-y) : -1;
         if (action==MotionEvent.ACTION_UP) {
             cancel();
-            if (dir>=0 && isShown()) choose.accept(start+dir);
-            else if(!moved && inside){
-                for(int i=0;i<keys.length;i++){
-                    if(keys[i]==null)continue;
-                    Rect rect=new Rect();
-                    keys[i].getDrawingRect(rect);
-                    offsetDescendantRectToMyCoords(keys[i],rect);
-                    if(rect.contains((int)endX,(int)endY)){mark(i);break;}
-                }
-            }
+            if (dir>=0 && isShown()) choose.accept(index(dir));
         } else mark(dir);
         return true;
     }

@@ -134,11 +134,7 @@ public final class Setup extends Activity {
         }
         if (screen==SIZE && value==null) {
             int i=java.util.Arrays.asList(InputMode.SIZES).indexOf(title);
-            TextView sample=text("",14,INK,false);
-            sample.setGravity(Gravity.CENTER);
-            sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            photos.show(sample,sampleCard(),photos.style(sampleCard()),dp(34+16*i),"");
-            line.addView(sample,dp(76),dp(80));
+            line.addView(easy.sizeSample(i),dp(96),-2);
             line.addView(new Space(this),dp(14),1);
         }
         LinearLayout copy=ui.column();
@@ -276,7 +272,7 @@ public final class Setup extends Activity {
                 guided(false);
                 break;
             case STEPS:
-                heading("그림을 어떻게 고를까요?");
+                heading("그림을 바로 고를까요?");
                 exampleLink(18);
                 space(12);
                 pathChoice(true);
@@ -319,8 +315,8 @@ public final class Setup extends Activity {
                 break;
             case DEMOS:
                 heading("어떻게 쓰나요?");
-                int[] topics=mode.current()==0 ? new int[]{13,14,4,5,6,7,10,11,8} :
-                        new int[]{12,0,2,3,1,9,14,4,8};
+                int[] topics=mode.current()==0 ? new int[]{13,14,5,6,7,10,11,8} :
+                        new int[]{12,2,3,1,9,14,8};
                 for (int t:topics) if (t!=8 || !Deck.active(mode.prefs))
                     row(Examples.title(t),null,"보기",false,()->explain(t));
                 break;
@@ -350,14 +346,13 @@ public final class Setup extends Activity {
             case LAYOUT:
                 heading("그림을 어떻게 볼까요?");
                 row("격자로 보기","여러 그림을 한눈에 봐요.",null,!InputMode.focused(mode.prefs),()->setLayout(false));
-                row("한 장씩 보기","가운데 그림을 크게 봐요.",null,InputMode.focused(mode.prefs),()->setLayout(true));
+                row("한 장씩 보기",Easy.wheelInfo(easy.initial("method")),null,InputMode.focused(mode.prefs),()->setLayout(true));
                 exampleLink(14);
                 break;
             case SIZE:
                 heading("얼마나 크게 볼까요?");
-                exampleLink(4);
                 note(InputMode.NAMES[mode.current()]+"에서 영역과 낱말 크기를 바꿔요. 가로에서도 높이가 충분하면 세로와 같은 수로 보여요.");
-                String[] counts={"한 화면에 12장","세로 6장 · 가로 3장","세로 4장 · 가로 2장"};
+                String[] counts=Easy.COUNTS;
                 for (int i=0;i<3;i++) {
                     int value=i;
                     row(InputMode.SIZES[i],counts[i],null,InputMode.size(mode.prefs)==i,()->{
@@ -372,7 +367,7 @@ public final class Setup extends Activity {
                     heading("터치 조절");
                     sizeOption();
                     section("누르기");
-                    if (!InputMode.focused(mode.prefs)) optionLink("release","손을 떼면 선택");
+                    if (!InputMode.focused(mode.prefs)) optionLink("release","어떻게 결정할까요?");
                     duration("누르고 있을 시간",null,"hold");
                     duration("다음 터치까지 쉬는 시간",null,"block");
                     row("마우스와 방향키",null,"",false,()->show(ADVANCED));
@@ -394,7 +389,7 @@ public final class Setup extends Activity {
                 }
                 heading("얼마나 밀까요?");
                 exampleLink(22);
-                note("손을 조금만 움직이려면 짧게 밀기를 골라요.");
+                note("그림 쪽으로 밀고 떼면 골라요. 오른쪽 → 은 다음 쪽이에요.");
                 String[] labels={"보통 거리","짧게 밀기"};
                 for (int i=0;i<labels.length;i++) {
                     int j=i;
@@ -480,7 +475,7 @@ public final class Setup extends Activity {
         show(parent);
     }
     private void optionLink(String k,String title){
-        String summary=k.equals("erase")?(easy.initial(k)==1?"카드 한 장씩":"한 글자씩"):(easy.initial(k)==1?"켜짐":"꺼짐");
+        String summary=k.equals("release")?easy.value(k):k.equals("erase")?(easy.initial(k)==1?"카드 한 장씩":"한 글자씩"):(easy.initial(k)==1?"켜짐":"꺼짐");
         row(title,null,summary,false,()->{easy.d.clear();choice=k;show(EDIT_OPTION);});
     }
     private void guided(boolean styleOnly){
@@ -503,7 +498,8 @@ public final class Setup extends Activity {
         }
         if(key.equals("path") && !mode.prefs.contains("deck") && !easy.d.containsKey("picked"))
             note("처음엔 추천 10장으로 바로 골라 보세요.");
-        easy.draw(page,key,()->{
+        if(key.equals("speed"))speedPanel();
+        else easy.draw(page,key,()->{
             int y=scroller.getScrollY();
             boolean focus=!page.isInTouchMode();
             show(screen);
@@ -563,7 +559,7 @@ public final class Setup extends Activity {
         ui.surface(box,MIST);
         box.setPadding(dp(18),dp(14),dp(18),dp(14));
         String label=single?"그림을 바로 골라요":"종류부터 골라요";
-        String sub=single?"한 단계 · 추천 10장으로 시작":"두 단계 · 영역 12개와 낱말 101개";
+        String sub=single?Easy.DIRECT:Easy.GROUP;
         box.addView(text(label,20,INK,true));
         box.addView(text(sub,15,MUTED,false));
         ui.gap(box,12);
@@ -593,14 +589,18 @@ public final class Setup extends Activity {
 
     private void speedRow() {
         row("스캔 속도",null,InputMode.SPEEDS[mode.speed()]+"마다",false,()->{
-            speedParent=screen;
+            easy.d.clear();speedParent=screen;
             show(SPEED);
         });
     }
 
     private void speedScreen() {
         heading("얼마나 천천히 넘어갈까요?");
-        exampleLink(0);
+        speedPanel();
+        button("적용하기",()->{mode.speed(easy.get("speed")); easy.d.clear(); show(speedParent);});
+    }
+
+    private void speedPanel(){
         note("시간이 길수록 한 그림에 오래 머물러요.");
         LinearLayout samples=new LinearLayout(this);
         samples.setBaselineAligned(false);
@@ -626,7 +626,11 @@ public final class Setup extends Activity {
                 timer.removeCallbacks(preview);
             }
         });
-        if (Examples.motionAllowed(this)) page.addView(control,-1,-2);
+        if(!Examples.motionAllowed(this)){
+            control.setText("다음 그림 보기");
+            control.setOnClickListener(v->preview.run());
+        }
+        page.addView(control,-1,-2);
         space(26);
         TextView value=text("",32,BLUE,true);
         value.setGravity(Gravity.CENTER);
@@ -648,11 +652,11 @@ public final class Setup extends Activity {
                 for (int i=0;i<3;i++) samples.getChildAt(i).setForeground(
                         i==pos ? new ScanController.Marker(dp(1)) : null);
                 pos=(pos+1)%3;
-                if (Examples.motionAllowed(Setup.this) && !control.isSelected()) timer.postDelayed(this,InputMode.DELAYS[mode.speed()]);
+                if (Examples.motionAllowed(Setup.this) && !control.isSelected()) timer.postDelayed(this,InputMode.DELAYS[easy.get("speed")]);
             }
         };
         Runnable refresh=()->{
-            int i=mode.speed();
+            int i=easy.get("speed");
             value.setText(InputMode.SPEEDS[i]);
             faster.setEnabled(i>0);
             slower.setEnabled(i<InputMode.DELAYS.length-1);
@@ -661,10 +665,9 @@ public final class Setup extends Activity {
             timer.removeCallbacks(preview);
             preview.run();
         };
-        faster.setOnClickListener(v->{ mode.speed(mode.speed()-1); refresh.run(); });
-        slower.setOnClickListener(v->{ mode.speed(mode.speed()+1); refresh.run(); });
+        faster.setOnClickListener(v->{ easy.d.putInt("speed",easy.get("speed")-1); refresh.run(); });
+        slower.setOnClickListener(v->{ easy.d.putInt("speed",easy.get("speed")+1); refresh.run(); });
         refresh.run();
-        button("완료",()->show(speedParent));
     }
 
     @Override protected void onPause() {
@@ -933,7 +936,16 @@ public final class Setup extends Activity {
         e.setTextSize(18);
         e.setPadding(dp(18),dp(18),dp(18),dp(18));
         e.setMaxLines(3);
-        e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_ACTION_SEND);
+        e.setOnEditorActionListener((v,action,event)->{
+            if(action!=EditorInfo.IME_ACTION_SEND)return false;
+            if(e.length()>0){
+                e.setText("");
+                e.setHint("보내기 연습 완료 · 실제 전송은 없어요");
+                e.announceForAccessibility(e.getHint());
+            }
+            return true;
+        });
         ui.surface(e,MIST);
         page.addView(e,-1,-2);
         scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -990,7 +1002,7 @@ public final class Setup extends Activity {
 
         else if (screen==DECK) show(deckParent);
         else if (screen==CHOICE) show("dwell".equals(choice)?ADVANCED:DETAIL);
-        else if (screen==SPEED) show(speedParent);
+        else if (screen==SPEED) { easy.d.clear(); show(speedParent); }
         else if (screen==SIZE || screen==LAYOUT || screen==ADVANCED || screen==DEMOS) show(DETAIL);
         else if (screen==DETAIL) show(detailParent);
         else if (screen==SETTINGS) show(HOME);

@@ -20,9 +20,10 @@ public final class PictureKeyboard extends InputMethodService {
         EditorInfo info=getCurrentInputEditorInfo();
         if(info==null)return 0;
         int code=info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        if(code==EditorInfo.IME_ACTION_SEND)return code;
         if((info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION)==0 &&
                 code>=EditorInfo.IME_ACTION_GO && code<=EditorInfo.IME_ACTION_PREVIOUS)return code;
-        return (info.inputType & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE)!=0 ? -1:0;
+        return 0;
     }
     private String caption(int op){
         switch(op){
@@ -31,7 +32,6 @@ public final class PictureKeyboard extends InputMethodService {
             case EditorInfo.IME_ACTION_GO:return "이동";
             case EditorInfo.IME_ACTION_NEXT:return "다음 칸";
             case EditorInfo.IME_ACTION_PREVIOUS:return "이전 칸";
-            case -1:return "줄바꿈";
             default:return "완료";
         }
     }
@@ -40,6 +40,7 @@ public final class PictureKeyboard extends InputMethodService {
         delete.setCompoundDrawablesRelative(null,null,null,null);
         delete.setPadding(0,0,0,0);
         for(TextView button:new TextView[]{select,delete,submit}){
+            if(button==null)continue;
             button.setTextSize(compact?17:19);
             button.setGravity(android.view.Gravity.CENTER);
             button.setMaxLines(1);
@@ -62,8 +63,7 @@ public final class PictureKeyboard extends InputMethodService {
             lastAction=now;
             scan.stop();
             eraser.reset();
-            if(op==-1)editor.commitText("\n",1);
-            else if(op==0)requestHideSelf(0);
+            if(op==0)requestHideSelf(0);
             else editor.performEditorAction(op);
             if(token==generation && isInputViewShown())refresh();
         });
@@ -353,8 +353,8 @@ public final class PictureKeyboard extends InputMethodService {
             getSystemService(InputMethodManager.class).showInputMethodPicker();
         });
         delete = ui.button("지우기", INK, WHITE,() -> {
-            if (scan.enabled()) confirmErase();
-            else erase();
+            if (scan.enabled() && !InputMode.focused(options)) confirmErase();
+            else { erase(); if(scan.enabled())refresh(); }
         });
         Visuals.decorate(picker);
         Visuals.decorate(delete);
@@ -391,7 +391,7 @@ public final class PictureKeyboard extends InputMethodService {
     // Keep the primary controls anchored independently of page, row and confirmation actions.
     private void placeControls(boolean scanning) {
         View pair=compact ? controls : primary;
-        boolean bottom=scanning && !options.getBoolean("topControls",false);
+        boolean bottom=scanning && (options.getBoolean("drag",false) || !options.getBoolean("topControls",false));
         int position=bottom ? board.getChildCount()-1 : 1;
         if (board.indexOfChild(pair)!=position) {
             board.removeView(pair);
@@ -405,6 +405,7 @@ public final class PictureKeyboard extends InputMethodService {
         eraser.stop();
         submit=editorButton();
         delete.setOnTouchListener(!scan.enabled() && options.getBoolean("repeatErase",false)?eraser:null);
+        if(scan.enabled() && InputMode.focused(options)) shortTap(delete);
         delete.setContentDescription(byCard()?"카드 지우기, 이전 글은 한 글자씩":"한 글자 지우기");
         touch.cancel();
         access.reset();
@@ -568,7 +569,7 @@ public final class PictureKeyboard extends InputMethodService {
         scroll.scrollTo(0,0);
         if (scanning) {
             // One permanent action tile, immediately after the last card.
-            scan.add(submit);scan.guardAction(submit);
+            scan.add(submit);scan.guardAction(submit,focused?delete:null);
             if (paged) scan.add(turn);
             if (!first) scan.add(title);
             if (!scan.manual()) scan.add(scan.pauseButton());
@@ -668,7 +669,7 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void showDirections(boolean first) {
         scroll.setVisibility(View.GONE);
-        int pages = (cards.visible().size()+7)/8;
+        int pages = (cards.visible().size()+6)/7;
         if (page>=pages) page = 0;
         title.setText(first ? "영역" : "뒤로");
         title.setContentDescription(first ? "영역 선택" : "영역으로 돌아가기");
@@ -676,22 +677,20 @@ public final class PictureKeyboard extends InputMethodService {
         title.setPadding(0,0,0,0);
         title.setGravity(android.view.Gravity.CENTER);
         if (!first) addKey(bar,title,48,1);
-        if (pages>1) {
-            TextView next = ui.button("다음 "+(page+1)+"/"+pages,BLUE,TINT,() -> {
-                page = (page+1)%pages;
-                refresh();
-            });
-            next.setContentDescription((page+1)+"쪽, 전체 "+pages+"쪽, 다음 페이지");
-            addKey(bar,next,48,1.5f);
-        }
+        TextView count=ui.label((page+1)+" / "+pages,15,INK);
+        count.setGravity(android.view.Gravity.CENTER);
+        count.setContentDescription((page+1)+"쪽, 전체 "+pages+"쪽");
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        addKey(bar,count,48,1);
         addKey(bar,picker,48,1.1f);
-        TextView select=ui.button("선택",WHITE,BLUE,()->{if(padView!=null)padView.select();});
-        select.setContentDescription("짚은 그림 선택");
-        core(select,compact?68:80);
+        core(null,compact?68:80);
         for (int i=0;i<bar.getChildCount();i++) ((TextView)bar.getChildAt(i)).setTextSize(14);
         int height = compact ? ui.dp(162) : scroll.getLayoutParams().height;
         padView = new DragPad(ui,cards,photos,page,options.getBoolean("short_drag",false),
-                compact,height,this::choose);
+                compact,height,index->{
+                    if(index<0){page=(page+1)%pages; refresh();}
+                    else choose(index);
+                });
         board.addView(padView,-1,height);
         placeControls(true);
     }

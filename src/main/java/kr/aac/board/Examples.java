@@ -17,7 +17,7 @@ final class Examples extends View {
         {"스위치 두 개","다음으로 움직이고, 선택으로 결정해요."},
         {"줄부터 고르기","줄을 고른 다음 그 안에서 한 장을 골라요."},
         {"카드 크기","그림이 커지면 한 화면에 보이는 수가 줄어요."},
-        {"떼는 곳에서 선택","누른 채 옮기고 원하는 그림에서 떼세요."},
+        {"손을 떼면 입력","누른 채 옮기고 원하는 그림에서 떼세요."},
         {"누르고 있을 시간","원이 찰 때까지 누른 뒤 손을 떼세요."},
         {"다음 터치까지 쉬는 시간","잠깐 쉬면 두 번 닿아도 한 번만 입력돼요."},
         {"자주 쓰는 말","자주 쓰는 그림을 위에 두고 바로 골라요."},
@@ -27,8 +27,8 @@ final class Examples extends View {
         {"스캔 설정","노란 테두리가 원하는 그림에 오면 선택을 눌러요."},
         {"터치 조절","그림을 누르면 그 말이 입력돼요."},
         {"카드 보기","옆 그림으로 이동하고 가운데 그림을 골라요."},
-        {"밀어서 고르기","가운데에서 그림 쪽으로 밀고 떼면 골라요."},
-        {"지우기","같은 말을 한 글자씩, 카드 한 장씩 지워 봐요."},
+        {"밀어서 고르기","오른쪽으로 밀어 넘기고, 그림 쪽으로 밀어 떼요."},
+        {"지우기","한 번씩 눌러요. 빈칸도 한 글자예요."},
         {"연속 지우기","누르면 계속 지워지고, 손을 떼면 멈춰요."},
         {"그림 찾기","물 한 장을 바로 누르거나 음식부터 찾아요."},
         {"카드 모양","같은 말을 그림, 실사, 이모지로 비교해요."},
@@ -45,6 +45,7 @@ final class Examples extends View {
     static String note(int i){return DATA[i][1];}
     static final int DURATION=4800;
     private final int topic;
+    private final boolean drag;
     private final String keyName;
     private final Drawable[] photosOnly=new Drawable[6], drawings=new Drawable[6];
     private final Visuals.Symbol send=new Visuals.Symbol("보내기",BLUE);
@@ -63,13 +64,14 @@ final class Examples extends View {
         super(ui.context);
         this.ui=ui;this.topic=topic;
         android.content.SharedPreferences prefs=new InputMode(ui.context).prefs;
+        drag=prefs.getBoolean("drag",false);
         int code=ScanController.code(prefs,topic==20);
         String mapped="Enter";
         for(int j=0;j<ScanController.CODES.length;j++)if(code==ScanController.CODES[j])mapped=ScanController.KEYS[j];
         keyName=mapped;
         java.util.List<Cards.Card> preset=topic==26?Deck.words(cards,Deck.START):null;
-        for(int i=0;i<(topic==4?12:topic==26?10:topic==18?7:6);i++) {
-            Cards.Card c=topic==4?cards.areas.get(i):topic==26?preset.get(i):i==6?cards.areas.get(1):cards.areas.get(1).children.get(i);
+        for(int i=0;i<(topic==4?12:topic==26?10:topic==18?12:topic==15?8:6);i++) {
+            Cards.Card c=topic==4?cards.areas.get(i):topic==26?preset.get(i):topic==18 && i>=6?cards.areas.get(i-6):cards.areas.get(1).children.get(i);
             TextView t=new TextView(ui.context);
             photos.show(t,c,photos.style(c),ui.dp(104),c.label);
             images[i]=t.getCompoundDrawables()[1];
@@ -82,7 +84,7 @@ final class Examples extends View {
         reduce=!motionAllowed(ui.context);
         play=ui.button("",BLUE,TINT,this::toggle);
         clock.setInterpolator(new LinearInterpolator());
-        clock.setDuration(DURATION);
+        clock.setDuration(topic==16?10400:topic==17||topic==18||topic==15?6800:DURATION);
         clock.addUpdateListener(a->{time=(float)a.getAnimatedValue();invalidate();});
         clock.addListener(new AnimatorListenerAdapter(){
             public void onAnimationEnd(Animator a){ended=true;play.setText("다시 보기");}
@@ -171,16 +173,14 @@ final class Examples extends View {
     }
     private void extra(Canvas c,float t){
         if(topic==18){
-            boolean direct=t<2.7f;
-            label(c,direct?"바로 고르기":"종류부터 고르기",160,37,18,BLUE);
-            float k=ease(3.7f,.55f);
-            if(direct || t>=4.25f)card(c,0,160,128,92,false);
-            else{
-                card(c,6,160-210*k,128,92,false);
-                card(c,0,370-210*k,128,92,false);
-            }
-            if(t>.7f&&t<1.35f || t>3.2f&&t<3.8f || t>4.6f&&t<5.2f)pointer(c,182,147,0,false);
-            if(t>=1.35f&&direct || t>=5.2f)label(c,"✓  물",160,223,21,BLUE);
+            boolean direct=t<2.6f, groups=!direct && t<4.2f;
+            boolean result=direct?t>=1.6f:t>=5.5f;
+            boolean down=direct?t>1&&t<1.6f:groups?t>3.4f:t>4.9f&&t<5.5f;
+            label(c,direct?"한 번에 · 물":groups?"먼저 · 음식":"그다음 · 물",160,26,18,BLUE);
+            for(int i=0;i<6;i++)card(c,groups?6+i:i,72+i%3*88,82+i/3*82,63,false);
+            if(down)pointer(c,groups?175:87,94,0,false);
+            box(c,160,233,260,42,12,WHITE);
+            label(c,result?"물  │":"│",160,233,19,BLUE);
         }else if(topic==19 || topic==25){
             int phase=topic==25?(t<2?0:1):Math.min(2,(int)(t/2.1f));
             label(c,topic==25?(phase==0?"그림":"물만 실사로"):Easy.TYPES[phase],160,48,20,BLUE);
@@ -205,10 +205,10 @@ final class Examples extends View {
             boolean shortMove=t>3.1f;
             float k=ease(shortMove?3.6f:.5f,1.6f);
             label(c,shortMove?"짧게":"보통",160,36,18,BLUE);
-            card(c,0,251,139,82,k>.82f);
+            card(c,0,160,81,72,false);
             float r=shortMove?32:86;
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff92bdf5);c.drawCircle(104,143,r,p);
-            pointer(c,104+(r+18)*k,143,0,false);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff92bdf5);c.drawCircle(160,187,r,p);
+            if(t%3.1f<2.6f)pointer(c,160,187-(r+18)*k,0,false);
         }else if(topic==23){
             float k=ease(.9f,1.25f),out=ease(4,1);
             label(c,"내 카드  "+(t>2&&t<4.6f?"2장":"1장"),160,27,16,BLUE);
@@ -233,7 +233,13 @@ final class Examples extends View {
         }else{
             box(c,160,85,268,76,14,WHITE);
             label(c,t<3?"물 마셔요":"✓  보내기 요청",160,85,20,t<3?INK:BLUE);
-            keys(c,197,false);
+            if(drag){
+                box(c,85,197,142,52,12,WHITE);
+                label(c,"지우기",85,197,17,INK);
+                box(c,235,197,142,52,12,TINT);
+                label(c,"보내기",246,197,17,BLUE);
+                send.setBounds(191,187,211,207);send.draw(c);
+            }else keys(c,197,false);
             if(t<3)pointer(c,150+111*ease(.5f,1.7f),240-35*ease(.5f,1.7f),0,false);
         }
     }
@@ -249,26 +255,37 @@ final class Examples extends View {
         float commit=4.3f;
         if(topic==16 || topic==17){
             boolean hold=topic==17;
-            boolean whole=hold || t>=3.1f;
-            float cycle=hold?t:whole?t-3.1f:t;
-            label(c,hold?(t<4.6f?"꾹 누르기":"손 떼기"):whole?"카드 한 장씩":"한 글자씩",160,44,18,BLUE);
-            String line=hold?(t<1.8f?"물   마셔요   쉬는 시간":t<3?"물   마셔요":"물"):
-                    cycle<1.5f?"물   쉬는 시간":whole?"물":cycle<2.1f?"물   쉬는 시간":"물   쉬는 시";
-            box(c,160,108,286,72,14,WHITE);
-            label(c,line+"│",160,108,21,INK);
-            boolean pressed=hold?t>1&&t<4.6f:cycle>1.1&&cycle<1.5 || !whole&&cycle>1.8&&cycle<2.1;
+            boolean whole=hold || t>=3.2f;
+            float cycle=hold || !whole?t:t-3.2f;
+            boolean pressed=hold?t>=1 && t<4.9f:cycle>=.42f && cycle<2.82f && (cycle-.42f)%.60f<.22f;
+            int steps=Math.min(4, Math.max(0, (int)Math.floor((cycle-(hold?1f:.64f))/(hold?1f:.60f))+1));
+            String line="선생님 지금 물 더 주세요 ";
+            for(int i=0;i<steps;i++)
+                line=line.substring(0,whole?line.lastIndexOf(' ',line.length()-2)+1:line.length()-1);
+            label(c,hold?(t<1?"한 번 꾹":t<4.9f?"누르는 중":"손을 떼면 멈춰요"):whole?"한 번에 카드 한 장":"한 번에 한 글자",160,44,18,BLUE);
+            box(c,160,108,298,72,14,WHITE);
+            label(c,line+"│",160,108,17,INK);
+            label(c,hold?steps+"장 지움":steps+"번 누름",160,163,14,MUTED);
             box(c,160,208,166,58,15,pressed?BLUE:WHITE);
             label(c,"지우기",160,208,19,pressed?WHITE:INK);
             if(pressed)pointer(c,215,220,0,false);
             c.restoreToCount(save);return;
         }
         if(topic==15){
-            float k=ease(1.1f,1.7f);
-            for(int i=0;i<3;i++)card(c,i,66+94*i,78,72,k>.45f&&i==1);
-            box(c,160,192,72,72,16,TINT);
-            label(c,"↑",160,192,26,BLUE);
-            if(t<3.6f)pointer(c,160,mix(195,94,k),0,false);
-            commit=3.6f;
+            boolean first=t<2.6f;
+            label(c,first?"1 / 2  ·  오른쪽으로 넘겨요":"2 / 2  ·  위로 밀고 떼요",160,21,16,BLUE);
+            if(first){
+                int[] x={1,2,2,1,0,0,0},y={0,0,2,2,2,1,0};
+                for(int i=0;i<7;i++)card(c,i,160+(x[i]-1)*92,139+(y[i]-1)*74,57,false);
+                box(c,252,139,74,54,12,WHITE);
+                label(c,"→ 다음",252,139,15,BLUE);
+                pointer(c,160+92*ease(.6f,1.6f),139,0,false);
+            }else{
+                card(c,7,160,65,57,false);
+                if(t<5)pointer(c,160,139-74*ease(3.1f,1.55f),0,false);
+                else label(c,"✓  고기",160,200,20,BLUE);
+            }
+            c.restoreToCount(save);return;
         } else if(topic==4) {
             float k=ease(1.1f,1.6f),z=ease(3.6f,1.3f);
             label(c,t<1.9f?"기본 · 12장":t<4.2f?"크게 · 6장":"아주 크게 · 4장",160,24,16,BLUE);
