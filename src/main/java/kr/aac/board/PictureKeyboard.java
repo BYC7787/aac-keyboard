@@ -11,6 +11,23 @@ import static kr.aac.board.Ui.*;
 
 public final class PictureKeyboard extends InputMethodService {
     private Cards cards;
+    private final CardErase eraser=new CardErase(this);
+    boolean byCard(){return options.getBoolean("byCard",false);}
+    private int confirmation;
+    private String unit(){
+        InputConnection ic=getCurrentInputConnection();
+        if(ic!=null && !TextUtils.isEmpty(ic.getSelectedText(0)))return "선택한 글";
+        return byCard() && eraser.known() ? "카드 한 장" : "한 글자";
+    }
+    @Override public void onUpdateSelection(int a,int b,int start,int end,int cs,int ce){
+        super.onUpdateSelection(a,b,start,end,cs,ce);
+        if(a!=start || b!=end)confirmation++;
+        eraser.selection(start,end);
+    }
+    @Override public void onStartInput(EditorInfo info,boolean restarting){
+        eraser.reset();
+        super.onStartInput(info,restarting);
+    }
     private LinearLayout grid;
     private ScrollView scroll;
     private TextView title;
@@ -50,6 +67,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onDestroy() {
+        eraser.reset();
         if (access!=null) access.end();
         if (scan!=null) scan.close();
         options.unregisterOnSharedPreferenceChangeListener(settingsChanged);
@@ -63,6 +81,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishing) {
+        eraser.reset();
         if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
@@ -71,6 +90,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        eraser.reset();
         if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
@@ -80,6 +100,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onWindowHidden() {
+        eraser.reset();
         if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
@@ -245,6 +266,9 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     private void refresh() {
+        eraser.stop();
+        delete.setOnTouchListener(!scan.enabled() && options.getBoolean("repeatErase",false)?eraser:null);
+        delete.setContentDescription(byCard()?"카드 지우기, 이전 글은 한 글자씩":"한 글자 지우기");
         touch.cancel();
         access.reset();
         cards.deck=Deck.active(options) ? Deck.saved(cards,options) : null;
@@ -431,7 +455,7 @@ public final class PictureKeyboard extends InputMethodService {
             if (first) wheelArea=index;
             if (index<pins) {
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) editor.commitText(list.get(index).label+" ",1);
+                if (editor!=null) eraser.commit(editor,list.get(index).label+" ");
                 refresh();
             } else choose(index-pins);
         });
@@ -452,7 +476,7 @@ public final class PictureKeyboard extends InputMethodService {
             }
             TextView key=ui.button("",INK,WHITE,()->{
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) editor.commitText(word.label+" ",1);
+                if (editor!=null) eraser.commit(editor,word.label+" ");
                 cards.area=null;
                 page=0;
                 refresh();
@@ -529,26 +553,28 @@ public final class PictureKeyboard extends InputMethodService {
         }
         String text = cards.tap(index);
         InputConnection editor = getCurrentInputConnection();
-        if (text != null && editor != null) editor.commitText(text,1);
+        if (text != null && editor != null) eraser.commit(editor,text);
         refresh();
     }
 
     private void confirmErase() {
+        int revision=confirmation;
+        String amount=unit();
         scan.reset();
         if (wheel!=null) {
             grid.removeAllViews();
-            TextView question=ui.label("한 글자 지울까요?",22,INK);
+            TextView question=ui.label(amount+" 지울까요?",22,INK);
             question.setGravity(android.view.Gravity.CENTER);
             grid.addView(question,-1,scroll.getLayoutParams().height);
         }
         bar.removeAllViews();
         TextView keep=ui.button("취소",BLUE,TINT,this::refresh);
-        TextView remove=ui.button("한 글자 지우기",0xffa71d2a,WHITE,()->{
-            erase();
+        TextView remove=ui.button(amount+" 지우기",0xffa71d2a,WHITE,()->{
+            if(revision==confirmation && amount.equals(unit()))erase();
             refresh();
         });
         keep.setContentDescription("지우기 취소");
-        remove.setContentDescription("한 글자 지우기 확인");
+        remove.setContentDescription(amount+" 지우기 확인");
         addKey(bar,keep,compact ? 68 : 48,1);
         addKey(bar,remove,compact ? 68 : 48,1.6f);
         scan.add(keep);
@@ -556,11 +582,5 @@ public final class PictureKeyboard extends InputMethodService {
         scan.start();
     }
 
-    private void erase() {
-        InputConnection editor = getCurrentInputConnection();
-        if (editor == null) return;
-        if (!TextUtils.isEmpty(editor.getSelectedText(0))) editor.commitText("",1);
-        else if (!editor.deleteSurroundingTextInCodePoints(1,0))
-            sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL);
-    }
+    private void erase() { eraser.erase(false); }
 }

@@ -17,6 +17,7 @@ final class TouchAccess implements View.OnTouchListener {
     private TextView candidate;
     private long entered, last = -3000;
     private boolean tracking;
+    private android.graphics.drawable.GradientDrawable marker;
     private final Runnable ready = () -> showReady();
 
     TouchAccess(Ui ui, LinearLayout grid, SharedPreferences prefs) {
@@ -32,6 +33,7 @@ final class TouchAccess implements View.OnTouchListener {
     private void clear() {
         if (candidate!=null) {
             candidate.removeCallbacks(ready);
+            if(candidate.getForeground()==marker)candidate.setForeground(null);
             ui.surface(candidate,WHITE);
             candidate=null;
         }
@@ -78,6 +80,12 @@ final class TouchAccess implements View.OnTouchListener {
             entered=e.getEventTime();
             if (key!=null) {
                 ui.surface(key,TINT);
+                if(slide){
+                    marker=new android.graphics.drawable.GradientDrawable();
+                    marker.setCornerRadius(ui.dp(15));
+                    marker.setStroke(ui.dp(4),BLUE);
+                    key.setForeground(marker);
+                }
                 if (hold>0) key.postDelayed(ready,hold); else showReady();
             }
         }

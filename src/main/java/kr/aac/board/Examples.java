@@ -27,7 +27,9 @@ final class Examples extends View {
         {"스캔 설정","노란 테두리가 원하는 그림에 오면 선택을 눌러요."},
         {"터치 조절","그림을 누르면 그 말이 입력돼요."},
         {"카드 보기","옆 그림으로 이동하고 가운데 그림을 골라요."},
-        {"밀어서 고르기","가운데에서 그림 쪽으로 밀고 떼면 골라요."}
+        {"밀어서 고르기","가운데에서 그림 쪽으로 밀고 떼면 골라요."},
+        {"지우기","같은 말을 한 글자씩, 카드 한 장씩 지워 봐요."},
+        {"연속 지우기","누르면 계속 지워지고, 손을 떼면 멈춰요."}
     };
     static String title(int i){return DATA[i][0];}
     static String note(int i){return DATA[i][1];}
@@ -160,6 +162,21 @@ final class Examples extends View {
         float slide=ease(1.1f,1.35f);
         int hit=1;
         float commit=4.3f;
+        if(topic==16 || topic==17){
+            boolean hold=topic==17;
+            boolean whole=hold || t>=3.1f;
+            float cycle=hold?t:t%3.1f;
+            label(c,hold?(t<4.6f?"꾹 누르기":"손 떼기"):whole?"카드 한 장씩":"한 글자씩",160,44,18,BLUE);
+            String line=hold?(t<1.8f?"물   마셔요   쉬는 시간":t<3?"물   마셔요":"물"):
+                    cycle<1.5f?"물   쉬는 시간":whole?"물":cycle<2.1f?"물   쉬는 시간":"물   쉬는 시";
+            box(c,160,108,286,72,14,WHITE);
+            label(c,line+"│",160,108,21,INK);
+            boolean pressed=hold?t>1&&t<4.6f:cycle>1.1&&cycle<1.5 || !whole&&cycle>1.8&&cycle<2.1;
+            box(c,160,208,166,58,15,pressed?BLUE:WHITE);
+            label(c,"지우기",160,208,19,pressed?WHITE:INK);
+            if(pressed)pointer(c,215,220,0,false);
+            c.restoreToCount(save);return;
+        }
         if(topic==15){
             float k=ease(1.1f,1.7f);
             for(int i=0;i<3;i++)card(c,i,66+94*i,78,72,k>.45f&&i==1);
@@ -217,7 +234,7 @@ final class Examples extends View {
             hit=topic==5 ? 1:0;
             boolean hold=topic==10 || topic==6;
             commit=topic==7?2.5f:4.3f;
-            for(int i=0;i<3;i++)card(c,i,64+i*96,123,82,false);
+            for(int i=0;i<3;i++)card(c,i,64+i*96,123,82,topic==5 && t>1.55f && t<commit && i==(t<2.7f?0:1));
             float travel=ease(.45f,1.15f);
             float x=mix(240,75,travel)+(topic==5 ? 96*ease(2,1.4f):0);
             if(t<commit || topic==7 && t>2.98f && t<3.4f)

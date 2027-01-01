@@ -37,6 +37,9 @@ final class Easy {
             case "style":return Math.max(0,Arrays.asList(STYLES).indexOf(photos.base()));
             case "position":return p.getBoolean("topControls",false)?1:0;
             case "speed":return mode.speed();
+            case "erase":return p.getBoolean("byCard",false)?1:0;
+            case "release":return p.getBoolean("slide",false)?1:0;
+            case "repeat":return p.getBoolean("repeatErase",false)?1:0;
             case "drag":return mode.shortMove()?1:0;
             case "dwell":return p.getInt("dwell",0);
             default:return 0;
@@ -52,8 +55,11 @@ final class Easy {
             steps.add("position");
         }else if(get("method")==0){
             steps.add("touchView");
+            if(get("touchView")!=3)steps.add("release");
             steps.add("dwell");
         }else steps.add("drag");
+        steps.add("erase");
+        if(!scan())steps.add("repeat");
         steps.add("review");
         return steps;
     }
@@ -77,6 +83,9 @@ final class Easy {
             switch(key){
                 case "scanView":e.putBoolean("scanWheel",v==3);if(v!=3)e.putInt("scanSize",v);break;
                 case "touchView":e.putBoolean("touchWheel",v==3);if(v!=3)e.putBoolean("large",v>0).putBoolean("extra",v==2);break;
+                case "release":e.putBoolean("slide",v==1);break;
+                case "erase":e.putBoolean("byCard",v==1);break;
+                case "repeat":e.putBoolean("repeatErase",v==1);break;
                 case "dwell":e.putInt("dwell",v);break;
                 case "drag":e.putBoolean("short_drag",v==1);break;
                 case "position":e.putBoolean("topControls",v==1);break;
@@ -161,6 +170,9 @@ final class Easy {
             case "position":return "어디가 손에 잘 닿나요?";
             case "speed":return "얼마나 기다려 줄까요?";
             case "dwell":return "마우스를 어떻게 쓸까요?";
+            case "release":return "어디에서 손을 뗄까요?";
+            case "erase":return "한 번에 얼마나 지울까요?";
+            case "repeat":return "꾹 누르면 계속 지울까요?";
             case "drag":return "얼마나 밀면 편할까요?";
             case "review":return "이대로 쓸까요?";
             default:return "한 번에 몇 장씩 볼까요?";
@@ -172,6 +184,9 @@ final class Easy {
             case "position":return 1;
             case "speed":return 0;
             case "dwell":return 10;
+            case "release":return 5;
+            case "erase":return 16;
+            case "repeat":return 17;
             case "drag":return 15;
             case "scanView":case "touchView":return get(key)==3?14:4;
             default:return -1;
@@ -186,6 +201,9 @@ final class Easy {
             case "position":return i==0?"아래쪽":"위쪽";
             case "speed":return InputMode.SPEEDS[i]+"마다";
             case "dwell":return i==0?"누르기 또는 클릭":InputMode.SPEEDS[i/500-1]+" 머무르기";
+            case "release":return i==1?"떼는 곳에서":"누른 자리에서";
+            case "erase":return i==1?"카드 한 장씩":"한 글자씩";
+            case "repeat":return i==1?"켜짐":"꺼짐";
             case "drag":return i==1?"짧게":"보통";
             default:return VIEWS[i];
         }
@@ -225,6 +243,20 @@ final class Easy {
             case "position":
                 option(key,0,"아래쪽","휴대폰을 쥔 손 가까이에 둬요.");
                 option(key,1,"위쪽","그림 위로 조작 버튼을 옮겨요.");break;
+            case "release":
+                option(key,0,"누른 자리에서 골라요","다른 그림으로 옮기면 취소돼요.");
+                option(key,1,"손을 뗀 곳에서 골라요","누른 채 옮겨요. 그림 밖에서 떼면 취소돼요.");
+                break;
+            case "erase":
+                option(key,0,"한 글자씩","공백도 한 글자로 지워요.");
+                option(key,1,"카드 한 장씩","‘쉬는 시간’과 뒤의 공백을 한 번에 지워요.");
+                page.addView(ui.label("이전 글이나 커서를 옮긴 뒤에는 한 글자씩 지워요.",15,MUTED));
+                if(scan())page.addView(ui.label("스캔 중에는 확인 후 한 번만 지워요.",15,MUTED));
+                break;
+            case "repeat":
+                option(key,0,"한 번만 지워요","오래 눌러도 한 번만 지워요.");
+                option(key,1,"누르는 동안 계속 지워요","손을 떼거나 버튼에서 벗어나면 멈춰요.");
+                break;
             case "drag":
                 option(key,0,"보통 거리","방향을 정한 뒤 조금 더 밀어요.");
                 option(key,1,"짧은 거리","조금만 움직여도 방향을 골라요.");break;
@@ -238,7 +270,8 @@ final class Easy {
                 int n=0;
                 for(String k:route()){
                     if(k.equals("review"))break;
-                    String label=k.equals("dwell")?"마우스":k.equals("drag")?"미는 거리":names[n];
+                    String label=k.equals("erase")?"지우기":k.equals("repeat")?"연속 지우기":
+                            k.equals("release")?"손 떼기":k.equals("dwell")?"마우스":k.equals("drag")?"미는 거리":names[n];
                     if(k.equals("position"))label="버튼 위치";
                     n++;
                     LinearLayout row=new LinearLayout(ui.context);
