@@ -44,6 +44,7 @@ final class ScanController {
     void close() { reset(); cues.close(); }
     private final TextView select, pause;
     private final ScrollView viewport;
+    private final ViewGroup controls;
     private int index, rowStart=-1, rowEnd;
     private boolean cancelling;
     private final TextView cancel;
@@ -56,7 +57,9 @@ final class ScanController {
         return end;
     }
     private boolean group() {
-        return rows() && rowStart<0 && targets.get(index).getParent()!=select.getParent();
+        if (!rows() || rowStart>=0) return false;
+        TextView t=targets.get(index);
+        return t!=pause && t.getParent()!=controls;
     }
     private void leaveRow() {
         clear();
@@ -80,7 +83,8 @@ final class ScanController {
         highlight();
     };
 
-    ScanController(Ui ui, SharedPreferences prefs, ScrollView viewport) {
+    ScanController(Ui ui, SharedPreferences prefs, ScrollView viewport, ViewGroup controls) {
+        this.controls=controls;
         this.ui = ui;
         this.prefs = prefs;
         this.viewport = viewport;
@@ -95,6 +99,10 @@ final class ScanController {
         cancel.setContentDescription("줄 선택 취소");
         cancel.setVisibility(View.GONE);
         pause = ui.button("멈춤",INK,WHITE,this::pause);
+        pause.setOnTouchListener((v,event)->{
+            if (event.getActionMasked()==MotionEvent.ACTION_DOWN) v.performClick();
+            return true;
+        });
         Visuals.decorate(select);
         Visuals.decorate(pause);
         pause.setContentDescription("순차 스캐닝 일시정지");
@@ -129,6 +137,8 @@ final class ScanController {
     }
 
     private void label(String text) {
+        ui.surface(pause,WHITE);
+        pause.setContentDescription("순차 스캐닝 일시정지");
         Visuals.control(select,text);
         select.setContentDescription("순차 스캐닝 " + text);
     }
@@ -143,11 +153,16 @@ final class ScanController {
             index = 0;
         }
         label("계속");
+        Visuals.control(pause,"멈춤");
+        ui.surface(pause,TINT);
+        pause.setContentDescription("일시정지 중, 계속 버튼으로 다시 시작");
     }
 
     void start() {
         if (!enabled() || targets.isEmpty()) return;
         if (prefs.getBoolean("speak",false)) cues.open(ui.context);
+        ui.surface(pause,WHITE);
+        pause.setContentDescription("순차 스캐닝 일시정지");
         running = true;
         highlight();
     }
@@ -220,7 +235,7 @@ final class ScanController {
             viewport.scrollTo(0,row.getBottom()-viewport.getHeight());
     }
 
-    private static final class Marker extends Drawable {
+    static final class Marker extends Drawable {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final float d;
         Marker(float unit) { d = unit; }

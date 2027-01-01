@@ -11,10 +11,12 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
-    private int screen;
+    private int screen, speedParent;
+    private Runnable preview;
+    private final Handler timer=new Handler(Looper.getMainLooper());
     private boolean tour, enabled, active;
     private Ui ui;
     private Photos photos;
@@ -41,6 +43,7 @@ public final class Setup extends Activity {
                 || !getSharedPreferences("card_style",0).getAll().isEmpty();
         tour=state==null ? !guide.getBoolean("seen",existing) : state.getBoolean("tour");
         if (!tour && !guide.contains("seen")) guide.edit().putBoolean("seen",true).apply();
+        if (state!=null) speedParent=state.getInt("speedParent");
         if (state!=null) draft=state.getString("draft","");
         show(state==null ? (tour ? INTRO : HOME) : state.getInt("screen"));
     }
@@ -48,6 +51,7 @@ public final class Setup extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         b.putInt("screen",screen);
+        b.putInt("speedParent",speedParent);
         b.putBoolean("tour",tour);
         b.putString("draft",practice==null ? draft : practice.getText().toString());
     }
@@ -172,6 +176,8 @@ public final class Setup extends Activity {
         }
         keyboardWasVisible=false;
         finishPractice=null;
+        if (preview!=null) timer.removeCallbacks(preview);
+        preview=null;
         screen=next;
         FrameLayout frame=new FrameLayout(this);
         frame.setBackgroundColor(WHITE);
@@ -231,6 +237,9 @@ public final class Setup extends Activity {
                 }
                 button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
                 break;
+            case SPEED:
+                speedScreen();
+                break;
             case SIZE:
                 heading("얼마나 크게 볼까요?");
                 note(InputMode.NAMES[mode.current()]+"에서 영역과 낱말 크기를 바꿔요. 가로에서도 높이가 충분하면 세로와 같은 수로 보여요.");
@@ -257,31 +266,32 @@ public final class Setup extends Activity {
                 if (mode.current()==1) {
                     heading("어떻게 이동할까요?");
                     boolean manual=mode.prefs.getBoolean("manual",false);
-                    toggle("스위치 두 개","하나는 다음으로, 하나는 선택에 써요.","manual");
+                    if (!manual) speedRow();
+                    toggle("스위치 두 개","자동으로 넘어가지 않아요. 다음과 선택을 따로 눌러요.","manual");
                     toggle("줄부터 고르기","줄을 먼저 고른 다음 그 안에서 그림을 골라요.","rows");
                     if (manual) {
                         keyOption(true);
                         keyOption(false);
-                    } else {
-                        row("이동 간격","시작과 선택에 같은 버튼을 써요.",InputMode.SPEEDS[mode.speed()],false,()->
-                            new android.app.AlertDialog.Builder(this).setTitle("이동 간격")
-                            .setSingleChoiceItems(InputMode.SPEEDS,mode.speed(),(d,i)->{
-                                mode.speed(i); d.dismiss(); show(DETAIL);
-                            }).setNegativeButton("취소",null).show());
                     }
                     sizeOption();
+                    row("조작 버튼 위치",null,mode.prefs.getBoolean("topControls",false) ? "위쪽" : "아래쪽",false,()->
+                        new android.app.AlertDialog.Builder(this).setTitle("어디에 두면 누르기 편할까요?")
+                        .setSingleChoiceItems(new String[]{"아래쪽","위쪽"},mode.prefs.getBoolean("topControls",false)?1:0,(d,i)->{
+                            mode.prefs.edit().putBoolean("topControls",i==1).apply();
+                            d.dismiss();
+                            show(DETAIL);
+                        }).setNegativeButton("취소",null).show());
                     toggle("한국어 미리듣기","강조된 이름을 읽어요. 기기에 한국어 음성이 없으면 소리가 나지 않아요.","speak");
                     button("확인",()->show(MODE));
                     break;
                 }
-                boolean scan=mode.current()==1;
-                heading(scan ? "몇 초마다 옮길까요?" : "얼마나 밀까요?");
-                note(scan ? "천천히 고르려면 3초부터 시작해 보세요." : "손을 조금만 움직이려면 짧게 밀기를 골라요.");
-                String[] labels=scan ? InputMode.SPEEDS : new String[]{"보통 거리","짧게 밀기"};
+                heading("얼마나 밀까요?");
+                note("손을 조금만 움직이려면 짧게 밀기를 골라요.");
+                String[] labels={"보통 거리","짧게 밀기"};
                 for (int i=0;i<labels.length;i++) {
                     int j=i;
-                    row(labels[i],null,null,scan ? mode.speed()==i : mode.shortMove()==(i==1),()->{
-                        if (scan) mode.speed(j); else mode.shortMove(j==1);
+                    row(labels[i],null,null,mode.shortMove()==(i==1),()->{
+                        mode.shortMove(j==1);
                         show(MODE);
                     });
                 }
@@ -332,6 +342,7 @@ public final class Setup extends Activity {
                 }
                 space(24);
                 row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
+                if (mode.current()==1 && !mode.prefs.getBoolean("manual",false)) speedRow();
                 row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->show(STYLE));
                 if (mode.current()!=2) {
                     int n=new Shortcuts(cards,mode.prefs).count();
@@ -346,6 +357,73 @@ public final class Setup extends Activity {
         setContentView(frame);
         page.requestFocus();
 
+    }
+
+    private void speedRow() {
+        row("스캔 속도",null,InputMode.SPEEDS[mode.speed()]+"마다",false,()->{
+            speedParent=screen;
+            show(SPEED);
+        });
+    }
+
+    private void speedScreen() {
+        heading("얼마나 천천히 넘어갈까요?");
+        note("시간이 길수록 한 그림에 오래 머물러요.");
+        LinearLayout samples=new LinearLayout(this);
+        samples.setBaselineAligned(false);
+        for (int i=0;i<3;i++) {
+            Cards.Card card=cards.areas.get(i);
+            TextView tile=text("",15,INK,true);
+            tile.setGravity(Gravity.CENTER);
+            tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            photos.show(tile,card,photos.style(card),dp(54),card.label);
+            samples.addView(tile,new LinearLayout.LayoutParams(0,dp(116),1));
+        }
+        samples.setContentDescription("노란 테두리로 보는 스캔 속도 예시");
+        page.addView(samples,-1,-2);
+        space(26);
+        TextView value=text("",32,BLUE,true);
+        value.setGravity(Gravity.CENTER);
+        value.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        page.addView(value,-1,-2);
+        space(16);
+        LinearLayout keys=new LinearLayout(this);
+        TextView faster=ui.button("−  더 빠르게",BLUE,TINT,()->{});
+        TextView slower=ui.button("＋  더 천천히",BLUE,TINT,()->{});
+        keys.addView(faster,new LinearLayout.LayoutParams(0,dp(64),1));
+        keys.addView(new Space(this),dp(10),1);
+        keys.addView(slower,new LinearLayout.LayoutParams(0,dp(64),1));
+        page.addView(keys,-1,-2);
+        space(18);
+        note("0.5초부터 6초까지 0.5초씩 바꿀 수 있어요.");
+        preview=new Runnable() {
+            int pos;
+            public void run() {
+                for (int i=0;i<3;i++) samples.getChildAt(i).setForeground(
+                        i==pos ? new ScanController.Marker(dp(1)) : null);
+                pos=(pos+1)%3;
+                timer.postDelayed(this,InputMode.DELAYS[mode.speed()]);
+            }
+        };
+        Runnable refresh=()->{
+            int i=mode.speed();
+            value.setText(InputMode.SPEEDS[i]);
+            faster.setEnabled(i>0);
+            slower.setEnabled(i<InputMode.DELAYS.length-1);
+            faster.setAlpha(faster.isEnabled()?1f:0.45f);
+            slower.setAlpha(slower.isEnabled()?1f:0.45f);
+            timer.removeCallbacks(preview);
+            preview.run();
+        };
+        faster.setOnClickListener(v->{ mode.speed(mode.speed()-1); refresh.run(); });
+        slower.setOnClickListener(v->{ mode.speed(mode.speed()+1); refresh.run(); });
+        refresh.run();
+        button("완료",()->show(speedParent));
+    }
+
+    @Override protected void onPause() {
+        if (preview!=null) timer.removeCallbacks(preview);
+        super.onPause();
     }
 
     private void sizeOption() {
@@ -506,7 +584,8 @@ public final class Setup extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); status(); }
+    @Override protected void onResume() { super.onResume(); status();
+        if (preview!=null) { timer.removeCallbacks(preview); preview.run(); } }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus) status();
@@ -514,7 +593,8 @@ public final class Setup extends Activity {
 
     @Override public void onBackPressed() {
         if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
-        if (screen==SIZE) show(DETAIL);
+        if (screen==SPEED) show(speedParent);
+        else if (screen==SIZE) show(DETAIL);
         else if (screen==DETAIL) show(MODE);
         else if (!tour) show(HOME);
         else show(screen==TRY ? STYLE : screen-1);
