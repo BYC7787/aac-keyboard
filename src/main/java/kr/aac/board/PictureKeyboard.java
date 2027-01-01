@@ -23,6 +23,7 @@ public final class PictureKeyboard extends InputMethodService {
     private TextView picker, delete;
     private ScanController scan;
     private TouchAccess touch;
+    private BoardAccess access;
     private SharedPreferences options;
     private final java.util.HashSet<Integer> held = new java.util.HashSet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (p,k) -> {
@@ -47,6 +48,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onDestroy() {
+        if (access!=null) access.end();
         if (scan!=null) scan.close();
         options.unregisterOnSharedPreferenceChangeListener(settingsChanged);
         photos.stopListening(styleChanged);
@@ -59,6 +61,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInputView(boolean finishing) {
+        if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
@@ -66,6 +69,7 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
@@ -74,10 +78,25 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public void onWindowHidden() {
+        if (access!=null) access.end();
         if (touch!=null) touch.cancel();
         if (padView!=null) padView.cancel();
         if (scan!=null) scan.stop();
         super.onWindowHidden();
+    }
+
+    @Override public boolean onTrackballEvent(android.view.MotionEvent e) {
+        if (access==null || scan.enabled() || options.getBoolean("drag",false)
+                || !isInputViewShown() || !grid.isShown()) return super.onTrackballEvent(e);
+        int code=KeyEvent.KEYCODE_DPAD_CENTER;
+        if (e.getActionMasked()==android.view.MotionEvent.ACTION_MOVE) {
+            float x=e.getX(),y=e.getY();
+            if (x==0 && y==0) return true;
+            code=Math.abs(x)>Math.abs(y) ? (x>0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT)
+                    : (y>0 ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP);
+        } else if (e.getActionMasked()!=android.view.MotionEvent.ACTION_DOWN) return true;
+        if (access.handles(code)) access.key(code);
+        return true;
     }
 
     @Override public boolean onKeyDown(int code, KeyEvent event) {
@@ -88,6 +107,13 @@ public final class PictureKeyboard extends InputMethodService {
             if (event.getRepeatCount()==0) scan.input(code);
             return true;
         }
+        if (access!=null && isInputViewShown() && grid.isShown() && !scan.enabled()
+                && !options.getBoolean("drag",false) && event.hasNoModifiers() && access.handles(code)) {
+            held.add(code);
+            if (event.getRepeatCount()==0) access.key(code);
+            return true;
+        }
+        if (access!=null && !KeyEvent.isModifierKey(code)) access.contact();
         return super.onKeyDown(code,event);
     }
 
@@ -105,10 +131,18 @@ public final class PictureKeyboard extends InputMethodService {
     }
 
     @Override public View onCreateInputView() {
+        if (access!=null) access.end();
         if (scan!=null) scan.close();
         ui = new Ui(this);
         compact = getResources().getConfiguration().screenHeightDp < 480;
-        board = ui.column();
+        access=new BoardAccess(ui,options);
+        board=new LinearLayout(this) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN) access.contact();
+                return super.dispatchTouchEvent(e);
+            }
+        };
+        board.setOrientation(LinearLayout.VERTICAL);
         padView = null;
         board.setBackgroundColor(0xfff2f4f6);
         int pad = ui.dp(5);
@@ -205,6 +239,7 @@ public final class PictureKeyboard extends InputMethodService {
 
     private void refresh() {
         touch.cancel();
+        access.reset();
         boolean first = cards.area == null;
         title.setText(first ? "" : cards.area.label);
         title.setTextColor(WHITE);
@@ -343,7 +378,7 @@ public final class PictureKeyboard extends InputMethodService {
             scan.add(delete);
             scan.add(picker);
             if (resume || scan.manual()) scan.start();
-        }
+        } else access.bind(fixed,bar,grid);
     }
 
     private void showFixed(boolean scanning) {

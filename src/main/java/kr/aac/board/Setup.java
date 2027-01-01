@@ -11,10 +11,12 @@ import android.widget.*;
 import static kr.aac.board.Ui.*;
 
 public final class Setup extends Activity {
-    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9;
+    private static final int HOME=0, INTRO=1, MODE=2, STYLE=3, CONNECT=4, TRY=5, DETAIL=6, FIXED=7, SIZE=8, SPEED=9, HELP=10, CHOICE=11;
     private static final String[] STYLES={Cards.DRAWING,Cards.PHOTO,Cards.ORIGINAL};
     private static final String[] NAMES={"그림","실사","이모지"};
-    private int screen, speedParent;
+    private int screen, speedParent, topic, fromScreen, fromY;
+    private ScrollView scroller;
+    private String choice;
     private Runnable preview;
     private final Handler timer=new Handler(Looper.getMainLooper());
     private boolean tour, enabled, active;
@@ -43,6 +45,12 @@ public final class Setup extends Activity {
                 || !getSharedPreferences("card_style",0).getAll().isEmpty();
         tour=state==null ? !guide.getBoolean("seen",existing) : state.getBoolean("tour");
         if (!tour && !guide.contains("seen")) guide.edit().putBoolean("seen",true).apply();
+        if (state!=null) {
+            topic=state.getInt("topic");
+            fromScreen=state.getInt("fromScreen");
+            fromY=state.getInt("fromY");
+            choice=state.getString("choice");
+        }
         if (state!=null) speedParent=state.getInt("speedParent");
         if (state!=null) draft=state.getString("draft","");
         show(state==null ? (tour ? INTRO : HOME) : state.getInt("screen"));
@@ -50,6 +58,10 @@ public final class Setup extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        b.putInt("topic",topic);
+        b.putInt("fromScreen",fromScreen);
+        b.putInt("fromY",fromY);
+        b.putString("choice",choice);
         b.putInt("screen",screen);
         b.putInt("speedParent",speedParent);
         b.putBoolean("tour",tour);
@@ -156,7 +168,23 @@ public final class Setup extends Activity {
         line.setFocusable(true);
         ui.surface(line,WHITE);
         line.setOnClickListener(v -> click.run());
-        page.addView(line,-1,-2);
+        int help=Examples.index(title);
+        if (help<0 || value==null || screen==CHOICE) {
+            page.addView(line,-1,-2);
+            return;
+        }
+        LinearLayout pair=new LinearLayout(this);
+        pair.setGravity(Gravity.CENTER_VERTICAL);
+        pair.addView(line,new LinearLayout.LayoutParams(0,-2,1));
+        TextView info=ui.button("?",BLUE,WHITE,()->explain(help));
+        info.setContentDescription(title+" 비교 도움말");
+        info.setTextSize(18);
+        android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(TINT);
+        info.setBackground(new android.graphics.drawable.InsetDrawable(circle,dp(10)));
+        pair.addView(info,dp(48),dp(48));
+        page.addView(pair,-1,-2);
     }
 
     private void button(String label,Runnable action) {
@@ -194,6 +222,7 @@ public final class Setup extends Activity {
             });
         }
         ScrollView scroll=new ScrollView(this);
+        scroller=scroll;
         scroll.setFillViewport(true);
         frame.addView(scroll);
         page=ui.column();
@@ -209,7 +238,7 @@ public final class Setup extends Activity {
                 nav.addView(back,dp(52),-2);
             }
             nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
-            if (tour && next!=TRY) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
+            if (tour && next!=TRY && next!=HELP && next!=CHOICE) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
             page.addView(nav);
         }
         space(next==HOME ? 32 : 18);
@@ -237,6 +266,12 @@ public final class Setup extends Activity {
                 }
                 button(tour ? "다음" : "확인",()->show(tour ? STYLE : HOME));
                 break;
+            case HELP:
+                helpScreen();
+                break;
+            case CHOICE:
+                choiceScreen();
+                break;
             case SPEED:
                 speedScreen();
                 break;
@@ -256,9 +291,11 @@ public final class Setup extends Activity {
             case DETAIL:
                 if (mode.current()==0) {
                     heading("터치를 어떻게 할까요?");
-                    toggle("떼는 곳에서 선택","누른 채 다른 그림으로 옮겨 보세요. 그림 밖에서 떼면 취소돼요.","slide");
-                    duration("누르고 있을 시간","마지막 그림에서 이 시간만큼 머문 뒤 떼세요.","hold");
-                    duration("다음 터치까지 쉬는 시간","입력 직후 다시 눌리는 걸 막아요.","block");
+                    duration("머무르면 선택","마우스를 그림 위에 멈추면 골라요.","dwell");
+                    row("방향키로 고르기",null,"보기",false,()->explain(Examples.index("방향키로 고르기")));
+                    toggle("떼는 곳에서 선택",null,"slide");
+                    duration("누르고 있을 시간",null,"hold");
+                    duration("다음 터치까지 쉬는 시간",null,"block");
                     sizeOption();
                     button("확인",()->show(MODE));
                     break;
@@ -267,21 +304,15 @@ public final class Setup extends Activity {
                     heading("어떻게 이동할까요?");
                     boolean manual=mode.prefs.getBoolean("manual",false);
                     if (!manual) speedRow();
-                    toggle("스위치 두 개","자동으로 넘어가지 않아요. 다음과 선택을 따로 눌러요.","manual");
-                    toggle("줄부터 고르기","줄을 먼저 고른 다음 그 안에서 그림을 골라요.","rows");
+                    toggle("스위치 두 개","켜면 다음을 눌러야 움직여요.","manual");
+                    toggle("줄부터 고르기",null,"rows");
                     if (manual) {
                         keyOption(true);
                         keyOption(false);
                     }
                     sizeOption();
-                    row("조작 버튼 위치",null,mode.prefs.getBoolean("topControls",false) ? "위쪽" : "아래쪽",false,()->
-                        new android.app.AlertDialog.Builder(this).setTitle("어디에 두면 누르기 편할까요?")
-                        .setSingleChoiceItems(new String[]{"아래쪽","위쪽"},mode.prefs.getBoolean("topControls",false)?1:0,(d,i)->{
-                            mode.prefs.edit().putBoolean("topControls",i==1).apply();
-                            d.dismiss();
-                            show(DETAIL);
-                        }).setNegativeButton("취소",null).show());
-                    toggle("한국어 미리듣기","강조된 이름을 읽어요. 기기에 한국어 음성이 없으면 소리가 나지 않아요.","speak");
+                    row("조작 버튼 위치",null,mode.prefs.getBoolean("topControls",false) ? "위쪽" : "아래쪽",false,()->chooseSetting("topControls"));
+                    toggle("한국어 미리듣기",null,"speak");
                     button("확인",()->show(MODE));
                     break;
                 }
@@ -457,16 +488,77 @@ public final class Setup extends Activity {
     }
 
     private void duration(String title,String desc,String key) {
-        int[] ms={0,300,500,1000,1500};
-        String[] labels={"없음","0.3초","0.5초","1초","1.5초"};
+        boolean dwell=key.equals("dwell");
+        int[] ms=dwell ? new int[]{0,500,1000,1500,2000,3000} : new int[]{0,300,500,1000,1500};
+        String[] labels=dwell ? new String[]{"끔","0.5초","1초","1.5초","2초","3초"}
+                : new String[]{"없음","0.3초","0.5초","1초","1.5초"};
         int index=java.util.Arrays.binarySearch(ms,mode.prefs.getInt(key,0));
-        row(title,desc,labels[Math.max(0,index)],false,()->
-            new android.app.AlertDialog.Builder(this).setTitle(title)
-                .setSingleChoiceItems(labels,index,(d,i)->{
-                    mode.prefs.edit().putInt(key,ms[i]).apply();
-                    d.dismiss();
-                    show(DETAIL);
-                }).setNegativeButton("취소",null).show());
+        row(title,desc,labels[Math.max(0,index)],false,()->chooseSetting(key));
+    }
+
+    private void chooseSetting(String key) { choice=key; show(CHOICE); }
+
+    private void choiceScreen() {
+        boolean place="topControls".equals(choice);
+        boolean dwell="dwell".equals(choice);
+        heading(place ? "버튼을 어디에 둘까요?" : dwell ? "얼마나 머무를까요?" :
+                choice.equals("hold") ? "얼마나 누를까요?" : "얼마나 쉬어 갈까요?");
+        if (dwell) note("마우스로 그림 위에 머물러 보세요. 기기의 자동 클릭이 켜져 있으면 기기 설정을 따라요.");
+        int[] times=place ? new int[]{0,1} : dwell ? new int[]{0,500,1000,1500,2000,3000} : new int[]{0,300,500,1000,1500};
+        int current=place ? (mode.prefs.getBoolean(choice,false)?1:0) : mode.prefs.getInt(choice,0);
+        for (int time:times) {
+            String name=place ? (time==0 ? "아래쪽" : "위쪽") : time==0 ? "끔" :
+                    (time%1000==0 ? String.valueOf(time/1000) : String.valueOf(time/1000f))+"초";
+            row(name,null,null,time==current,()->{
+                if (place) mode.prefs.edit().putBoolean(choice,time==1).apply();
+                else mode.prefs.edit().putInt(choice,time).apply();
+                show(DETAIL);
+            });
+        }
+    }
+
+    private void explain(int index) {
+        fromScreen=screen;
+        fromY=scroller.getScrollY();
+        topic=index;
+        show(HELP);
+    }
+
+    private void closeHelp() {
+        show(fromScreen);
+        ScrollView target=scroller;
+        target.post(()->target.scrollTo(0,fromY));
+    }
+
+    private void helpScreen() {
+        heading(Examples.title(topic));
+        note(Examples.note(topic));
+        int width=getResources().getConfiguration().screenWidthDp-48;
+        boolean side=width>=560*getResources().getConfiguration().fontScale;
+        int w=side ? (width-12)/2 : width;
+        Examples left=new Examples(ui,photos,cards,topic,false,w);
+        Examples right=new Examples(ui,photos,cards,topic,true,w);
+        LinearLayout pair=new LinearLayout(this);
+        pair.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        pair.setBaselineAligned(false);
+        for (Examples example:new Examples[]{left,right}) {
+            if (example==right) pair.addView(new Space(this),dp(12),dp(12));
+            if (side) pair.addView(example.build(),new LinearLayout.LayoutParams(0,-2,1));
+            else pair.addView(example.build(),-1,-2);
+        }
+        page.addView(pair,-1,-2);
+        if (left.animate()) {
+            preview=new Runnable() {
+                int tick;
+                public void run() {
+                    left.draw(tick);
+                    right.draw(tick++);
+                    timer.postDelayed(this,100);
+                }
+            };
+            preview.run();
+        }
+        button("닫기",this::closeHelp);
     }
 
     private String detail() {
@@ -593,7 +685,9 @@ public final class Setup extends Activity {
 
     @Override public void onBackPressed() {
         if (screen==HOME || screen==INTRO) { super.onBackPressed(); return; }
-        if (screen==SPEED) show(speedParent);
+        if (screen==HELP) closeHelp();
+        else if (screen==CHOICE) show(DETAIL);
+        else if (screen==SPEED) show(speedParent);
         else if (screen==SIZE) show(DETAIL);
         else if (screen==DETAIL) show(MODE);
         else if (!tour) show(HOME);
