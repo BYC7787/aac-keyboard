@@ -45,6 +45,7 @@ final class Deck {
     private int current=-1;
     private boolean staging;
     private int drag=-1;
+    int total(){return list.size();}
     private String ids() {
         ArrayList<String> ids=new ArrayList<>();
         for (Cards.Card c:list) ids.add(c.id);
@@ -75,7 +76,7 @@ final class Deck {
         return b;
     }
 
-    Deck(Ui ui,Photos photos,Cards data,SharedPreferences prefs,FrameLayout frame,Bundle state,Runnable back,Runnable done,boolean staging) {
+    Deck(Ui ui,Photos photos,Cards data,SharedPreferences prefs,FrameLayout frame,Bundle state,Runnable back,Runnable done,boolean staging,Runnable lessons) {
         this.staging=staging;this.ui=ui; this.photos=photos; this.data=data; this.prefs=prefs;
         boolean restore=state!=null && state.containsKey("deckDraft");
         list=restore ? words(data,state.getString("deckDraft")) : saved(data,prefs);
@@ -99,6 +100,9 @@ final class Deck {
         count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(header,count,1);
         edit=button("",()->{current=current>=0 ? -1 : 0; render();});
+        TextView guide=button("예시",lessons);
+        guide.setContentDescription("내 카드 편집 예시 보기");
+        header.addView(guide,dp(52),-2);
         header.addView(edit);
         root.addView(header);
         if (!wide) {

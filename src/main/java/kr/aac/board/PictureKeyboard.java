@@ -68,6 +68,16 @@ public final class PictureKeyboard extends InputMethodService {
             if(token==generation && isInputViewShown())refresh();
         });
         b.setContentDescription("입력하기, "+caption(op));
+        // Keep the symbol and caption together when the row stretches.
+        Visuals.Symbol icon=new Visuals.Symbol(caption(op),BLUE);
+        int side=ui.dp(getResources().getConfiguration().screenWidthDp<380?16:19);
+        icon.setBounds(0,0,side,side);
+        android.text.SpannableString label=new android.text.SpannableString("  "+caption(op));
+        label.setSpan(new android.text.style.ImageSpan(icon,android.os.Build.VERSION.SDK_INT>=29 ?
+                android.text.style.ImageSpan.ALIGN_CENTER:android.text.style.ImageSpan.ALIGN_BOTTOM),
+                0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setText(label);
+        b.setPadding(ui.dp(5),0,ui.dp(5),0);
         shortTap(b);
         return b;
     }

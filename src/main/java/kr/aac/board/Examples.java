@@ -13,7 +13,7 @@ import static kr.aac.board.Ui.*;
 final class Examples extends View {
     private static final String[][] DATA={
         {"스캔 속도","1초 간격이 2초로 바뀌면 한 그림에 더 오래 머물러요."},
-        {"조작 버튼 위치","손이 닿기 편한 쪽에 선택과 멈춤을 놓아요."},
+        {"조작 버튼 위치","손이 닿기 편한 쪽에 조작 버튼을 놓아요."},
         {"스위치 두 개","다음으로 움직이고, 선택으로 결정해요."},
         {"줄부터 고르기","줄을 고른 다음 그 안에서 한 장을 골라요."},
         {"카드 크기","그림이 커지면 한 화면에 보이는 수가 줄어요."},
@@ -29,15 +29,29 @@ final class Examples extends View {
         {"카드 보기","옆 그림으로 이동하고 가운데 그림을 골라요."},
         {"밀어서 고르기","가운데에서 그림 쪽으로 밀고 떼면 골라요."},
         {"지우기","같은 말을 한 글자씩, 카드 한 장씩 지워 봐요."},
-        {"연속 지우기","누르면 계속 지워지고, 손을 떼면 멈춰요."}
+        {"연속 지우기","누르면 계속 지워지고, 손을 떼면 멈춰요."},
+        {"그림 찾기","물 한 장을 바로 누르거나 음식부터 찾아요."},
+        {"카드 모양","같은 말을 그림, 실사, 이모지로 비교해요."},
+        {"다음 키","한 번 누를 때마다 옆 그림으로 옮겨요."},
+        {"선택 키","노란 테두리가 있는 그림을 골라요."},
+        {"미는 거리","짧게 설정하면 조금만 밀어도 골라져요."},
+        {"내 카드","아래에서 담고 위에서 빼요."},
+        {"순서 바꾸기","길게 끌거나 앞으로, 뒤로를 눌러 옮겨요."},
+        {"카드별 모양","물만 실사로 바꿔도 옆 그림은 그대로예요."},
+        {"추천 10장","목록을 추천 순서로 채워요. 적용 전에는 뒤로 갈 수 있어요."},
+        {"입력 버튼","보내기는 짧게 한 번 누르면 바로 실행돼요. 여기서는 연습만 해요."}
     };
     static String title(int i){return DATA[i][0];}
     static String note(int i){return DATA[i][1];}
+    static final int DURATION=4800;
     private final int topic;
+    private final String keyName;
+    private final Drawable[] photosOnly=new Drawable[6], drawings=new Drawable[6];
+    private final Visuals.Symbol send=new Visuals.Symbol("보내기",BLUE);
     private final Ui ui;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Drawable[] images=new Drawable[6];
-    private final String[] names=new String[6],emoji=new String[6];
+    private final Drawable[] images=new Drawable[12];
+    private final String[] names=new String[12],emoji=new String[12];
     private final ValueAnimator clock=ValueAnimator.ofFloat(0,6.4f);
     private final TextView play;
     private float time;
@@ -48,17 +62,27 @@ final class Examples extends View {
     Examples(Ui ui,Photos photos,Cards cards,int topic) {
         super(ui.context);
         this.ui=ui;this.topic=topic;
-        for(int i=0;i<6;i++) {
-            Cards.Card c=cards.areas.get(1).children.get(i);
+        android.content.SharedPreferences prefs=new InputMode(ui.context).prefs;
+        int code=ScanController.code(prefs,topic==20);
+        String mapped="Enter";
+        for(int j=0;j<ScanController.CODES.length;j++)if(code==ScanController.CODES[j])mapped=ScanController.KEYS[j];
+        keyName=mapped;
+        java.util.List<Cards.Card> preset=topic==26?Deck.words(cards,Deck.START):null;
+        for(int i=0;i<(topic==4?12:topic==26?10:topic==18?7:6);i++) {
+            Cards.Card c=topic==4?cards.areas.get(i):topic==26?preset.get(i):i==6?cards.areas.get(1):cards.areas.get(1).children.get(i);
             TextView t=new TextView(ui.context);
             photos.show(t,c,photos.style(c),ui.dp(104),c.label);
             images[i]=t.getCompoundDrawables()[1];
             names[i]=c.label;emoji[i]=c.emoji;
+            if(topic==19 || topic==25){
+                photos.show(t,c,Cards.PHOTO,ui.dp(104),c.label);photosOnly[i]=t.getCompoundDrawables()[1];
+                photos.show(t,c,Cards.DRAWING,ui.dp(104),c.label);drawings[i]=t.getCompoundDrawables()[1];
+            }
         }
         reduce=!motionAllowed(ui.context);
         play=ui.button("",BLUE,TINT,this::toggle);
         clock.setInterpolator(new LinearInterpolator());
-        clock.setDuration(6400);
+        clock.setDuration(DURATION);
         clock.addUpdateListener(a->{time=(float)a.getAnimatedValue();invalidate();});
         clock.addListener(new AnimatorListenerAdapter(){
             public void onAnimationEnd(Animator a){ended=true;play.setText("다시 보기");}
@@ -70,16 +94,8 @@ final class Examples extends View {
         return Build.VERSION.SDK_INT>=26 ? ValueAnimator.areAnimatorsEnabled() :
                 android.provider.Settings.Global.getFloat(c.getContentResolver(),"animator_duration_scale",1)!=0;
     }
-    void attach(LinearLayout page) {
-        int width=Math.min(420,getResources().getConfiguration().screenWidthDp-48);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ui.dp(width),ui.dp(width*86/100));
-        lp.gravity=Gravity.CENTER_HORIZONTAL;
-        page.addView(this,lp);
-        ui.gap(page,14);
-        page.addView(play,-1,ui.dp(54));
-        if(reduce){time=0;play.setText("다음 장면");}
-        else toggle();
-    }
+    TextView playButton(){return play;}
+    void startDemo(){if(reduce)play.setText("다음 장면");else toggle();}
     void toggle() {
         if(reduce){
             time=time>=6 ? 0 : time+1.5f;
@@ -144,13 +160,81 @@ final class Examples extends View {
             p.setColor(INK);p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
         }
     }
-    private void controls(Canvas c,float y,String left,String right,int pressed) {
-        for(int i=0;i<2;i++){
-            boolean blue=i==0 && topic!=2 || i==1 && topic==2;
-            float x=i==0?91:229;
-            box(c,x,y,132,46,13,blue?BLUE:WHITE);
-            label(c,i==0?left:right,x,y,16,blue?WHITE:INK);
-            if(i==pressed) pointer(c,x+40,y+11,0,false);
+    private void keys(Canvas c,float y,boolean select){
+        for(int i=0;i<3;i++){
+            int x=62+i*98;
+            box(c,x,y,92,44,12,i==0?BLUE:i==1?WHITE:TINT);
+            label(c,i==0?"선택":i==1?"지우기":"보내기",i==2?x+10:x,y,15,i==0?WHITE:i==1?INK:BLUE);
+        }
+        int saved=c.save();c.translate(221,y-9);send.setBounds(0,0,18,18);send.draw(c);c.restoreToCount(saved);
+        if(select)pointer(c,85,y+10,0,false);
+    }
+    private void extra(Canvas c,float t){
+        if(topic==18){
+            boolean direct=t<2.7f;
+            label(c,direct?"바로 고르기":"종류부터 고르기",160,37,18,BLUE);
+            float k=ease(3.7f,.55f);
+            if(direct || t>=4.25f)card(c,0,160,128,92,false);
+            else{
+                card(c,6,160-210*k,128,92,false);
+                card(c,0,370-210*k,128,92,false);
+            }
+            if(t>.7f&&t<1.35f || t>3.2f&&t<3.8f || t>4.6f&&t<5.2f)pointer(c,182,147,0,false);
+            if(t>=1.35f&&direct || t>=5.2f)label(c,"✓  물",160,223,21,BLUE);
+        }else if(topic==19 || topic==25){
+            int phase=topic==25?(t<2?0:1):Math.min(2,(int)(t/2.1f));
+            label(c,topic==25?(phase==0?"그림":"물만 실사로"):Easy.TYPES[phase],160,48,20,BLUE);
+            for(int j=0;j<3;j++){
+                int i=j==1?4:j==2?2:0;
+                boolean change=topic==19||j==0;
+                images[i]=!change||phase==0?drawings[i]:phase==1?photosOnly[i]:null;
+                float pulse=change?(float)Math.sin(Math.PI*ease(1.7f,.8f)):0;
+                if(topic==19)pulse+=(float)Math.sin(Math.PI*ease(3.8f,.8f));
+                card(c,i,64+j*96,145,85-18*pulse,false);
+            }
+            if(topic==25&&t<2)pointer(c,75,180,0,false);
+            if(topic==19)for(int i=0;i<3;i++)box(c,137+23*i,232,i==phase?19:7,7,4,i==phase?BLUE:0xffced6e1);
+        }else if(topic==20 || topic==21){
+            boolean next=topic==20;
+            int pos=next?(t<1.7f?0:t<3.9f?1:2):1;
+            for(int i=0;i<3;i++)card(c,i,64+i*96,85,82,i==pos);
+            boolean down=next?(t>1.1f&&t<1.7f||t>3.3f&&t<3.9f):t>2&&t<2.7f;
+            box(c,160,202+(down?5:0),172,54,12,down?BLUE:WHITE);
+            label(c,!next&&t>=2.7f?"✓  밥":keyName,160,202+(down?5:0),20,down?WHITE:INK);
+        }else if(topic==22){
+            boolean shortMove=t>3.1f;
+            float k=ease(shortMove?3.6f:.5f,1.6f);
+            label(c,shortMove?"짧게":"보통",160,36,18,BLUE);
+            card(c,0,251,139,82,k>.82f);
+            float r=shortMove?32:86;
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff92bdf5);c.drawCircle(104,143,r,p);
+            pointer(c,104+(r+18)*k,143,0,false);
+        }else if(topic==23){
+            float k=ease(.9f,1.25f),out=ease(4,1);
+            label(c,"내 카드  "+(t>2&&t<4.6f?"2장":"1장"),160,27,16,BLUE);
+            card(c,1,108,89,70,false);
+            card(c,0,212,205,70,t<2);
+            if(out<1)card(c,0,212,mix(205,89,k),70*(1-out),false);
+            if(t<2.2f||t>3.4f&&t<4.2f)pointer(c,230,mix(220,110,k),0,false);
+        }else if(topic==24){
+            float k=ease(1,1.4f)-ease(4.1f,1.2f);
+            card(c,1,157-94*k,120,76,false);card(c,2,253,120,76,false);
+            card(c,0,63+94*k,120-33*(float)Math.sin(Math.PI*k),76,true);
+            label(c,"앞으로        뒤로",160,222,17,BLUE);
+            if(t<2.4f)pointer(c,73+94*k,145,0,false);
+            if(t>3.65f&&t<4.3f)pointer(c,106,228,0,false);
+        }else if(topic==26){
+            label(c,"추천 10장",160,39,18,BLUE);
+            if(t<1.3f)pointer(c,197,47,0,false);
+            for(int i=0;i<10;i++){
+                float k=ease(1+i*.31f,.68f);
+                if(k>0)card(c,i,44+i%5*58,110+i/5*80+(1-k)*22,52*k,false);
+            }
+        }else{
+            box(c,160,85,268,76,14,WHITE);
+            label(c,t<3?"물 마셔요":"✓  보내기 요청",160,85,20,t<3?INK:BLUE);
+            keys(c,197,false);
+            if(t<3)pointer(c,150+111*ease(.5f,1.7f),240-35*ease(.5f,1.7f),0,false);
         }
     }
     @Override protected void onDraw(Canvas c) {
@@ -159,13 +243,14 @@ final class Examples extends View {
         box(c,160,138,320,276,24,0xfff2f5f9);
         c.clipRect(3,4,317,272);
         float t=time;
+        if(topic>=18){extra(c,t);c.restoreToCount(save);return;}
         float slide=ease(1.1f,1.35f);
         int hit=1;
         float commit=4.3f;
         if(topic==16 || topic==17){
             boolean hold=topic==17;
             boolean whole=hold || t>=3.1f;
-            float cycle=hold?t:t%3.1f;
+            float cycle=hold?t:whole?t-3.1f:t;
             label(c,hold?(t<4.6f?"꾹 누르기":"손 떼기"):whole?"카드 한 장씩":"한 글자씩",160,44,18,BLUE);
             String line=hold?(t<1.8f?"물   마셔요   쉬는 시간":t<3?"물   마셔요":"물"):
                     cycle<1.5f?"물   쉬는 시간":whole?"물":cycle<2.1f?"물   쉬는 시간":"물   쉬는 시";
@@ -185,8 +270,14 @@ final class Examples extends View {
             if(t<3.6f)pointer(c,160,mix(195,94,k),0,false);
             commit=3.6f;
         } else if(topic==4) {
-            float k=ease(1.2f,1.4f);
-            for(int i=0;i<3;i++) card(c,i,mix(65+95*i,86+148*i,k),140,82+50*k,false);
+            float k=ease(1.1f,1.6f),z=ease(3.6f,1.3f);
+            label(c,t<1.9f?"기본 · 12장":t<4.2f?"크게 · 6장":"아주 크게 · 4장",160,24,16,BLUE);
+            for(int i=11;i>=0;i--){
+                float x=mix(mix(49+74*(i%4),65+95*(i%3),k),93+134*(i%2),z);
+                float y=mix(mix(79+74*(i/4),98+108*(i/3),k),98+112*(i/2),z);
+                float w=(54+22*k+12*z)*(i>=6?1-k:i>=4?1-z:1);
+                if(w>3)card(c,i,x,y,w,false);
+            }
         } else if(topic==14){
             float k=ease(1.1f,1.1f),swipe=ease(2.7f,.85f);
             for(int i=0;i<4;i++){
@@ -200,25 +291,28 @@ final class Examples extends View {
         } else if(topic==3) {
             int selected=t<1.35f?0:t<2.8f?3:t<4?4:5;
             for(int i=0;i<6;i++)card(c,i,70+90*(i%3),62+87*(i/3),66,t<2.4f?i/3==selected/3:i==selected);
-            controls(c,231,"선택","멈춤",t>2&&t<2.4f||t>4.65f&&t<5.1f?0:-1);
+            keys(c,231,t>2&&t<2.4f||t>4.65f&&t<5.1f);
             hit=5;commit=5.1f;
         } else if(topic==1) {
             float k=ease(1.35f,1.5f);
             for(int i=0;i<3;i++)card(c,i,64+i*96,mix(166,100,k),82,i==1);
-            controls(c,mix(48,221,k),"선택","멈춤",-1);
+            keys(c,mix(48,221,k),false);
         } else if(topic==0 || topic==2 || topic==12 || topic==9 || topic==11){
-            int pos=topic==0 ? (t<3?(int)t:t<5?0:1) :
+            float seconds=t*.75f;
+            int pos=topic==0 ? (seconds<2?(int)seconds:seconds<4?0:1) :
                     topic==9 ? Math.min(2,(int)(t/2)) : t<1.9f ? 0 : 1;
             for(int i=0;i<3;i++)card(c,i,64+i*96,118,82,i==pos);
-            if(topic==0) label(c,t<3?"1초마다":"2초마다",160,212,20,BLUE);
+            if(topic==0) label(c,seconds<2?"1초마다":"2초마다",160,212,20,BLUE);
             if(topic==9) {
                 label(c,names[pos],167,215,21,BLUE);
                 for(int j=0;j<3;j++)box(c,123+j*6,215,3,7+11*(float)Math.abs(Math.sin(t*6+j)),2,BLUE);
             }
             if(topic==2 || topic==12) {
                 boolean two=topic==2;
-                controls(c,216,two?"다음":t<.95f?"시작":"선택",two?"선택":"멈춤",
-                    t>3.55f&&t<4.1f?(two?1:0):two?t>1.35f&&t<1.9f?0:-1:t>.45f&&t<.95f?0:-1);
+                box(c,160,33,145,34,10,WHITE);
+                label(c,two?"다음":"멈춤",160,33,14,INK);
+                if(two&&t>1.35f&&t<1.9f)pointer(c,199,39,0,false);
+                keys(c,216,t>3.55f&&t<4.1f);
                 commit=4.1f;
             }
             if(topic==11) {
@@ -234,14 +328,21 @@ final class Examples extends View {
             hit=topic==5 ? 1:0;
             boolean hold=topic==10 || topic==6;
             commit=topic==7?2.5f:4.3f;
-            for(int i=0;i<3;i++)card(c,i,64+i*96,123,82,topic==5 && t>1.55f && t<commit && i==(t<2.7f?0:1));
+            for(int i=0;i<3;i++){
+                if(topic==5 && t>1.55f && t<commit && i==(t<2.7f?0:1))
+                    box(c,64+i*96,123,90,102,17,BLUE);
+                card(c,i,64+i*96,123,82,false);
+            }
             float travel=ease(.45f,1.15f);
             float x=mix(240,75,travel)+(topic==5 ? 96*ease(2,1.4f):0);
             if(t<commit || topic==7 && t>2.98f && t<3.4f)
                 pointer(c,x,mix(206,136,travel),hold?ease(1.6f,2.68f):0,topic==10);
-            if(topic==7 && t>=commit)label(c,"한 번만 입력",160,45,15,MUTED);
+            if(topic==7 && t>=commit)label(c,t<3?"첫 터치":"두 번 닿아도 한 번만 입력",160,45,15,MUTED);
         }
         if(t>=commit && topic!=0 && topic!=1 && topic!=4 && topic!=9){
+            if(topic==8)box(c,160,203,313,137,0,0xfff2f5f9);
+            else if(topic==15)box(c,160,210,313,120,0,0xfff2f5f9);
+            else box(c,160,222,312,81,0,0xfff2f5f9);
             float y=topic==3?231:222;
             box(c,160,y,280,52,15,TINT);
             label(c,"✓  "+names[hit],160,y+6*(1-ease(commit,.32f)),20,BLUE);

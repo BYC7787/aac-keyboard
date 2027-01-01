@@ -187,12 +187,14 @@ final class Easy {
             case "release":return 5;
             case "erase":return 16;
             case "repeat":return 17;
-            case "drag":return 15;
+            case "path":return 18;
+            case "style":return 19;
+            case "drag":return 22;
             case "scanView":case "touchView":return get(key)==3?14:4;
             default:return -1;
         }
     }
-    private String value(String key){
+    String value(String key){
         int i=get(key);
         switch(key){
             case "method":return METHODS[i];

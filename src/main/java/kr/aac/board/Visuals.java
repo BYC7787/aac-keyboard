@@ -31,7 +31,7 @@ final class Visuals {
         });
     }
 
-    private static class Symbol extends Drawable {
+    static class Symbol extends Drawable {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String word;
         Symbol(String word,int color) {
@@ -46,7 +46,19 @@ final class Visuals {
             float k=getBounds().width()/24f;
             c.scale(k,k);
             p.setStyle(Paint.Style.STROKE);
-            if (word.equals("키보드")) {
+            if(word.equals("보내기")){
+                Path arrow=new Path();
+                arrow.moveTo(3,4);arrow.lineTo(3,9);arrow.quadTo(3,15,10,15);arrow.lineTo(21,15);
+                arrow.moveTo(15,9);arrow.lineTo(21,15);arrow.lineTo(15,21);
+                p.setStrokeWidth(2.7f);c.drawPath(arrow,p);
+            }else if(word.equals("줄바꿈")){
+                c.drawLine(21,4,21,15,p);c.drawLine(21,15,3,15,p);
+                c.drawLine(3,15,9,9,p);c.drawLine(3,15,9,21,p);
+            }else if(word.equals("검색")){
+                c.drawCircle(10,10,7,p);c.drawLine(15,15,22,22,p);
+            }else if(word.equals("이동") || word.equals("다음 칸")){
+                c.drawLine(3,12,21,12,p);c.drawLine(21,12,14,5,p);c.drawLine(21,12,14,19,p);
+            }else if (word.equals("키보드")) {
                 c.drawRoundRect(1,4,23,20,3,3,p);
                 for(int y=8;y<14;y+=4) for(int x=5;x<21;x+=5) c.drawPoint(x,y,p);
                 c.drawLine(8,16,16,16,p);
@@ -59,7 +71,7 @@ final class Visuals {
             } else if (word.equals("멈춤")) {
                 p.setStrokeWidth(4);
                 c.drawLine(8,5,8,19,p);c.drawLine(16,5,16,19,p);
-            } else if (word.equals("선택")) {
+            } else if (word.equals("선택") || word.equals("완료")) {
                 p.setStrokeWidth(3);
                 c.drawLine(4,12,10,18,p);c.drawLine(10,18,21,6,p);
             } else if (word.equals("시작") || word.equals("계속")) {
