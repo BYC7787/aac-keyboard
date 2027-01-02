@@ -91,7 +91,7 @@ final class ScanController {
     private boolean group() {
         if (!rows() || rowStart>=0) return false;
         TextView t=targets.get(index);
-        return t!=pause && t.getParent()!=controls && t.getParent()!=select.getParent();
+        return t!=pause && t!=guarded && t!=instantDelete && t.getParent()!=controls && t.getParent()!=select.getParent();
     }
     private void leaveRow() {
         clear();

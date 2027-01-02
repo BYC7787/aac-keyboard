@@ -17,7 +17,7 @@ final class BoardAccess {
     private final SharedPreferences prefs;
     private final ArrayList<ArrayList<TextView>> lines=new ArrayList<>();
     private TextView focus, hover;
-    private int first;
+    private int first,toolbar;
     private CardWheel wheel;
     private boolean armed;
     boolean dwelling;
@@ -71,19 +71,25 @@ final class BoardAccess {
 
     void bindWheel(LinearLayout bar,CardWheel strip) {
         wheel=strip;
-        row(bar);
+        toolbar=-1;
+        if(prefs.getInt("actionEdge",0)!=2){toolbar=lines.size();row(bar);}
         first=lines.size();
         ArrayList<TextView> centerLine=new ArrayList<>();
         centerLine.add(strip.center());
         lines.add(centerLine);
+        if(toolbar<0){toolbar=lines.size();row(bar);}
         if (armed) mark(strip.center());
     }
 
     void bind(LinearLayout pins, LinearLayout bar, LinearLayout grid) {
-        row(pins);
-        row(bar);
+        int edge=prefs.getInt("actionEdge",0);
+        toolbar=-1;
+        if(edge!=1)row(pins);
+        if(edge!=2){toolbar=lines.size();row(bar);}
+        if(edge==1)row(pins);
         first=lines.size();
         for (int i=0;i<grid.getChildCount();i++) row((LinearLayout)grid.getChildAt(i));
+        if(toolbar<0){toolbar=lines.size();row(bar);}
         if (armed && first<lines.size()) mark(lines.get(first).get(0));
     }
 
@@ -125,7 +131,7 @@ final class BoardAccess {
                 TextView t=line.get(j);
                 if(t!=erase && t!=send){
                     if(wheel!=null && t!=wheel.center())continue;
-                    if(i==first-1 && j>=line.size()-3)continue;
+                    if(i==toolbar && j>=line.size()-3)continue;
                 }
                 if (!t.isShown() || !t.getLocalVisibleRect(visible)) continue;
                 t.getLocationOnScreen(origin);

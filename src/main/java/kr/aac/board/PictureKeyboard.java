@@ -87,15 +87,24 @@ public final class PictureKeyboard extends InputMethodService {
         primary.setVisibility(View.VISIBLE);
         delete.setCompoundDrawablesRelative(null,null,null,null);
         delete.setPadding(0,0,0,0);
-        for(TextView button:new TextView[]{select,select!=null && scan.manual()?other:delete,submit}){
-            if(button==null)continue;
-            button.setTextSize(compact?17:19);
-            button.setGravity(android.view.Gravity.CENTER);
-            button.setMaxLines(1);
-            if(android.os.Build.VERSION.SDK_INT>=26)
-                button.setAutoSizeTextTypeUniformWithConfiguration(12,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            addKey(primary,button,height,button==select?1.22f:1);
+        boolean explicit=select!=null && edge()!=0;
+        boolean split=explicit && (edge()==2)==options.getBoolean("topControls",false);
+        if(select!=null)primaryButton(primary,select,height,1.22f);
+        if(explicit)primaryButton(primary,other,height,1.12f);
+        if(!explicit && select!=null && scan.manual())primaryButton(primary,other,height,1);
+        else primaryButton(split?commands:primary,delete,height,1);
+        primaryButton(split?commands:primary,submit,height,1);
+        if(split){
+            board.addView(commands,edge()==2?board.getChildCount():0,new LinearLayout.LayoutParams(-1,-2));
         }
+    }
+    private void primaryButton(LinearLayout host,TextView button,int height,float weight){
+        button.setTextSize(compact?17:19);
+        button.setGravity(android.view.Gravity.CENTER);
+        button.setMaxLines(1);
+        if(android.os.Build.VERSION.SDK_INT>=26)
+            button.setAutoSizeTextTypeUniformWithConfiguration(12,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        addKey(host,button,height,weight);
     }
     private long lastAction=-1000;
     private int actionKey=-1, keyRevision;
@@ -160,7 +169,7 @@ public final class PictureKeyboard extends InputMethodService {
     private Ui ui;
     private Photos photos;
     private boolean compact;
-    private LinearLayout bar, board, fixed, primary, controls;
+    private LinearLayout bar, board, fixed, primary, controls, commands;
     private DragPad padView;
     private int page, areaPage, panel, wheelArea;
     private CardWheel wheel;
@@ -348,6 +357,8 @@ public final class PictureKeyboard extends InputMethodService {
                 return insets;
             });
         }
+        commands=new LinearLayout(this);
+        commands.setBaselineAligned(false);
         fixed=new LinearLayout(this);
         fixed.setBaselineAligned(false);
         board.addView(fixed);
@@ -408,12 +419,15 @@ public final class PictureKeyboard extends InputMethodService {
         refresh();
     }
 
-    // Keep the primary controls anchored independently of page, row and confirmation actions.
+    // No preference means the exact historical layout, including manual scan's split actions.
+    private int edge(){return options.getInt("actionEdge",0);}
     private void placeControls(boolean scanning) {
-        View pair=compact ? controls : primary;
-        boolean bottom=scanning && (options.getBoolean("drag",false) || !options.getBoolean("topControls",false));
-        int position=bottom ? board.getChildCount()-1 : 1;
-        if (board.indexOfChild(pair)!=position) {
+        boolean drag=options.getBoolean("drag",false);
+        boolean bottom=scanning && (drag || !options.getBoolean("topControls",false));
+        if(edge()!=0 && (drag || !scanning))bottom=edge()==2;
+        View pair=compact || !scanning ? controls : primary;
+        int position=bottom ? board.getChildCount()-1 : edge()==1 ? 0 : 1;
+        if(board.indexOfChild(pair)!=position){
             board.removeView(pair);
             board.addView(pair,position);
         }
@@ -448,6 +462,8 @@ public final class PictureKeyboard extends InputMethodService {
         boolean resume = scan.running();
         scan.reset();
         wheel=null;
+        board.removeView(commands);
+        commands.removeAllViews();
         bar.removeAllViews();
         primary.removeAllViews();
         primary.setVisibility(View.GONE);
@@ -506,7 +522,14 @@ public final class PictureKeyboard extends InputMethodService {
             action.setTextSize(compact ? 20 : 24);
             other.setTextSize(compact ? 19 : 22);
             core(action,target);
-            addKey(bar,scan.manual()?delete:other,compact?68:56,1.45f);
+            if(edge()==0)addKey(bar,scan.manual()?delete:other,compact?68:56,1.45f);
+            if(commands.getParent()!=null){
+                int room=getResources().getConfiguration().screenHeightDp;
+                int overhead=compact?2*target+132:2*target+200;
+                if(fixed.getVisibility()==View.VISIBLE)overhead+=60;
+                int available=Math.max(compact?74:152,room-overhead);
+                scroll.getLayoutParams().height=Math.min(scroll.getLayoutParams().height,ui.dp(available));
+            }
             if (!first) {
                 title.setText("뒤로");
                 title.setContentDescription(cards.area.label + "에서 뒤로");

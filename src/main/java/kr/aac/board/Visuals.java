@@ -46,7 +46,18 @@ final class Visuals {
             float k=getBounds().width()/24f;
             c.scale(k,k);
             p.setStyle(Paint.Style.STROKE);
-            if(word.equals("보내기")){
+            if(word.equals("설정")){
+                for(int i=0;i<3;i++){
+                    int y=5+7*i,x=i==1?16:8;
+                    c.drawLine(2,y,x-3,y,p);c.drawLine(x+3,y,22,y,p);c.drawCircle(x,y,2.7f,p);
+                }
+            }else if(word.equals("그림")){
+                c.drawRoundRect(2,3,22,21,4,4,p);c.drawCircle(8,9,1.8f,p);
+                c.drawLine(4,18,10,13,p);c.drawLine(10,13,13,16,p);
+                c.drawLine(13,16,17,11,p);c.drawLine(17,11,22,16,p);
+            }else if(word.equals("내 카드")){
+                for(int x=2;x<20;x+=11)for(int y=2;y<20;y+=11)c.drawRoundRect(x,y,x+8,y+8,2,2,p);
+            }else if(word.equals("보내기")){
                 Path arrow=new Path();
                 arrow.moveTo(3,4);arrow.lineTo(3,9);arrow.quadTo(3,15,10,15);arrow.lineTo(21,15);
                 arrow.moveTo(15,9);arrow.lineTo(21,15);arrow.lineTo(15,21);
