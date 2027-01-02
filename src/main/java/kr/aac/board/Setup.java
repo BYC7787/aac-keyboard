@@ -655,7 +655,7 @@ public final class Setup extends Activity {
         boolean guard=mode.prefs.getBoolean("guard",true);
         note("켜면 빈 칸에 고른 카드 한 장이 확인 없이 전송돼요. 잘못 누르거나 연달아 누르면 같은 말이 여러 번 갈 수 있어요.");
         exampleLink(28);
-        row("자동 보내기","보내기 지원 앱에서만 작동해요. 개인화 카드와 머무르기로 고른 말은 직접 보내요.",auto?"켬":"끔",auto,()->{
+        row("자동 보내기","보내기 지원 앱에서만 작동해요. 보호된 카드와 머무르기로 고른 말은 직접 보내요.",auto?"켬":"끔",auto,()->{
             mode.prefs.edit().putBoolean("autoSend",!auto).apply();show(SEND_OPTIONS);
         });
         section("반복 전송 줄이기");

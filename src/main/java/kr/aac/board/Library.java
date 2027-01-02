@@ -64,7 +64,7 @@ final class Library {
         c.art=o.getString("art");
         c.photo=o.getString("photo");
         c.preset=o.optInt("preset",-1);
-        c.personal=o.optBoolean("personal");
+        c.personal=o.optBoolean("personal") || (!o.has("cards") && !c.label.equals(c.phrase));
         c.hidden=o.optBoolean("hidden");
         c.archived=o.optBoolean("archived");
         if(!ids.add(c.id) || !c.photo.matches("(|aac-[a-f0-9-]+[.]jpg)") || !c.art.matches("[0-9]*"))
