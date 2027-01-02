@@ -322,7 +322,7 @@ public final class Setup extends Activity {
                     row("방향키로 고르기",null,"예시 보기",false,()->explain(11));
 
                 } else {
-                    toggle("스위치 두 개","켜면 다음을 눌러야 움직여요.","manual");
+                    toggle("스위치 두 개","다음과 선택을 각각 눌러요. 지우기와 보내기도 스캔할 수 있어요.","manual");
                     if (mode.prefs.getBoolean("manual",false)) {keyOption(true);keyOption(false);}
 
                 }
@@ -914,7 +914,7 @@ public final class Setup extends Activity {
         ui.gap(words,16);
         Examples scene=new Examples(ui,photos,samples,id);
         movie=scene;
-        content.addView(scene,dp(side),dp(side*86/100));
+        content.addView(scene,dp(side),dp(side*(scene.paired()?105:86)/100));
         if(wide){
             content.addView(new Space(this),dp(20),1);
             content.addView(words,new LinearLayout.LayoutParams(0,-2,1));

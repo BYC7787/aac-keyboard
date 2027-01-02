@@ -24,13 +24,13 @@ public final class LibraryEditor extends Activity {
     private EditText name,phrase;
     private TextView preview;
     private boolean busy;
-    private enum Step { BROWSE, WARNING, PLACE, SOURCE, WORD, DESTINATION }
+    private enum Step { BROWSE, WARNING, SOURCE, WORD, DESTINATION }
     private static final class Draft {
         Step step=Step.BROWSE;
         Cards.Card origin,moving;
         Cards all;
         Cards.Card group,target,form;
-        boolean groupForm,dirty,bin,managing;
+        boolean groupForm,dirty,bin,managing,editing;
         int offset;
         final LinkedHashSet<String> deck=new LinkedHashSet<>();
         final Set<String> unpinned=new HashSet<>();
@@ -59,7 +59,6 @@ public final class LibraryEditor extends Activity {
         if(d.form!=null){form();return;}
         switch(d.step){
             case WARNING:warning();break;
-            case PLACE:place();break;
             case SOURCE:moveSource();break;
             case WORD:moveWord(d.origin);break;
             case DESTINATION:destination(d.origin,d.moving);break;
@@ -130,7 +129,19 @@ public final class LibraryEditor extends Activity {
     private void browse(){
         d.form=null;d.target=null;d.step=Step.BROWSE;d.origin=d.moving=null;
         previous=null;
+        d.all.bank.label="보관함";
+        d.all.bank.emoji="📥";
         boolean groups=d.group==null;
+        if(groups && !d.editing && !d.bin){
+            start("카드와 분류",null,null);
+            ui.gap(page,16);
+            action("📁","새 분류를 만들어요",()->begin(null,true));
+            action("🖼","새 카드를 만들어요",this::newCard);
+            action("↔","카드의 분류를 옮겨요",this::moveSource);
+            action("✎","카드를 편집해요",()->{d.editing=true;browse();});
+            if(d.dirty)footer("변경 내용 적용하기",this::applyAll);
+            return;
+        }
         start(d.bin?"복구할 그림":groups?"카드와 분류":d.group.label,
             d.bin?null:d.managing?"완료":"관리",()->{d.managing=!d.managing;browse();});
         if(d.bin){
@@ -148,15 +159,14 @@ public final class LibraryEditor extends Activity {
                 if(groups)page.addView(button("휴지통 · 이전 그림 복구",()->{d.managing=false;d.bin=true;browse();}));
                 note("그림을 눌러 수정하거나 화살표로 순서를 바꿔요.");
             }else if(groups){
-                action("＋  새 분류를 만들어요",()->begin(null,true));
-                action("＋  새 카드를 만들어요",this::warning);
-                action("⇄  카드의 분류를 옮겨요",this::moveSource);
-                if(hasStored())action("보관 중인 카드",()->{d.group=d.all.bank;browse();});
+                page.addView(button("보관함 · 미배치 카드",()->{d.group=d.all.bank;browse();}),-1,-2);
                 note("편집할 분류를 골라요");
-            }else if(!shelf())page.addView(button("＋ 새 카드",this::warning),-1,-2);
+            }
             ArrayList<Cards.Card> shown=new ArrayList<>();
             for(Cards.Card c:list())if(Library.available(c))shown.add(c);
-            if(shown.isEmpty())note("첫 카드를 추가해 보세요.");
+            if(shown.isEmpty())empty(shelf()?"보관 중인 카드가 없어요":"아직 카드가 없어요");
+            if(!d.managing && !groups && !shelf() && shown.isEmpty())
+                page.addView(button("카드를 만들고 보관하기",this::newCard));
             grid(shown,true,c->{
                 if(d.managing){d.managing=false;begin(c,groups);return;}
                 if(groups){d.group=c;d.offset=0;browse();}else begin(c,false);
@@ -182,7 +192,7 @@ public final class LibraryEditor extends Activity {
             String suffix="";
             if(group){
                 int count=0;for(Cards.Card child:c.children)if(Library.available(child) && child.ready())count++;
-                suffix=" · "+count;
+                suffix=count==0?" · 비어 있음":" · "+count;
             }else if(reorder && Deck.active(prefs) && d.deck.contains(c.id))suffix=" ✓";
             if(d.bin)suffix=c.archived?" · 휴지통":" · 숨김";
             if(c.personal)suffix=(c.ready()?" 🔒":" · 내용 없음")+suffix;
@@ -234,15 +244,29 @@ public final class LibraryEditor extends Activity {
         }
     }
     private boolean shelf(){return d.group==d.all.bank;}
-    private boolean hasStored(){
-        for(Cards.Card c:d.all.bank.children)if(Library.available(c))return true;
-        return false;
+    private void empty(String message){
+        TextView text=ui.label(message,17,MUTED);
+        text.setGravity(Gravity.CENTER);text.setMinHeight(dp(130));
+        ui.surface(text,MIST);page.addView(text,-1,-2);ui.gap(page,12);
     }
-    private void action(String text,Runnable go){
-        TextView t=ui.button(text,BLUE,WHITE,go);
+    private void action(String icon,String text,Runnable go){
+        TextView t=ui.button(text,INK,MIST,go);
         t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        t.setMinHeight(dp(60));t.setTextSize(19);
-        page.addView(t,-1,-2);
+        t.setMinHeight(dp(86));t.setTextSize(18);t.setPadding(dp(18),dp(14),dp(14),dp(14));
+        t.setCompoundDrawablePadding(dp(16));
+        TextView symbol=ui.label(icon,27,BLUE);
+        symbol.setGravity(Gravity.CENTER);
+        int size=dp(48);
+        Bitmap bitmap=Bitmap.createBitmap(getResources().getDisplayMetrics(),size,size,Bitmap.Config.ARGB_8888);
+        symbol.layout(0,0,size,size);
+        symbol.draw(new Canvas(bitmap));
+        t.setCompoundDrawablesRelativeWithIntrinsicBounds(new android.graphics.drawable.BitmapDrawable(getResources(),bitmap),null,null,null);
+        page.addView(t,-1,-2);ui.gap(page,14);
+    }
+    private static final String PRIVACY="card_notice_v1";
+    private void newCard(){
+        if(prefs.getBoolean(PRIVACY,false))begin(null,false);
+        else warning();
     }
     private void warning(){
         d.step=Step.WARNING;
@@ -259,16 +283,12 @@ public final class LibraryEditor extends Activity {
         page.addView(agreed,-1,-2);
         TextView next=ui.button("다음",WHITE,BLUE,()->{
             if(!agreed.isChecked())return;
-            if(d.group!=null)begin(null,false);
-            else place();
+            prefs.edit().putBoolean(PRIVACY,true).apply();
+            begin(null,false);
         });
         next.setEnabled(false);next.setAlpha(.4f);next.setMinHeight(dp(54));
         agreed.setOnCheckedChangeListener((v,on)->{next.setEnabled(on);next.setAlpha(on?1:.4f);});
         root.addView(next,-1,-2);
-    }
-    private void place(){
-        d.step=Step.PLACE;
-        select("어느 분류에 담을까요?",groups(null),this::warning,g->{d.group=g;begin(null,false);});
     }
     private List<Cards.Card> groups(Cards.Card except){
         List<Cards.Card> result=new ArrayList<>();
@@ -278,13 +298,13 @@ public final class LibraryEditor extends Activity {
     private void select(String title,List<Cards.Card> items,Runnable back,java.util.function.Consumer<Cards.Card> click){
         previous=back;
         start(title,"취소",()->{browse();});
-        if(items.isEmpty())note("고를 수 있는 그림이 없어요.");
+        if(items.isEmpty())empty("옮길 수 있는 카드가 없어요");
         grid(items,false,click);
     }
     private void moveSource(){
         d.step=Step.SOURCE;
         List<Cards.Card> items=groups(null);
-        if(hasStored())items.add(d.all.bank);
+        items.add(0,d.all.bank);
         select("어디에 있는 카드인가요?",items,this::browse,this::moveWord);
     }
     private void moveWord(Cards.Card from){
@@ -296,11 +316,11 @@ public final class LibraryEditor extends Activity {
     private void destination(Cards.Card from,Cards.Card c){
         d.step=Step.DESTINATION;d.moving=c;
         List<Cards.Card> targets=groups(from);
-        if(from!=d.all.bank && c.personal)targets.add(d.all.bank);
+        if(from!=d.all.bank)targets.add(d.all.bank);
         select("어디로 옮길까요?",targets,()->moveWord(from),to->{
             if(!from.children.remove(c))return;
             if(to==d.all.bank){d.deck.remove(c.id);d.unpinned.add(c.id);}
-            to.children.add(c);d.dirty=true;d.group=to;d.offset=0;
+            to.children.add(c);d.editing=true;d.dirty=true;d.group=to;d.offset=0;
             browse();tell("카드를 옮겼어요. 적용하면 저장돼요.");
         });
     }
@@ -363,6 +383,7 @@ public final class LibraryEditor extends Activity {
         name=field(d.groupForm?"예) 우리 교실":"예) 물",d.form.label);
         phrase=null;
         if(!d.groupForm){
+            ui.gap(page,16);
             LinearLayout help=row();
             add(help,ui.label("입력할 말",16,INK));
             TextView example=button("?",()->new AlertDialog.Builder(this)
@@ -382,9 +403,10 @@ public final class LibraryEditor extends Activity {
             public void afterTextChanged(Editable s){render();}
         });
         render();
-        footer(fresh?(d.groupForm?"분류 만들고 카드 담기":"카드 담기"):"수정 마치기",()->{
+        if(fresh && !d.groupForm)smallNote("보관함에 저장한 뒤 ‘카드의 분류를 옮겨요’에서 배치하세요.");
+        footer(fresh?(d.groupForm?"분류 만들기":"보관함에 담기"):"수정 마치기",()->{
             if(saveForm()){
-                if(d.groupForm){d.group=d.target;d.offset=0;}
+                if(d.groupForm){d.group=d.target;d.editing=true;d.offset=0;}else if(fresh){d.group=null;d.editing=false;d.offset=0;}
                 browse();
             }
         });
@@ -396,7 +418,7 @@ public final class LibraryEditor extends Activity {
         if(!d.groupForm && !d.form.phrase.equals(d.form.label))d.form.personal=true;
         if(d.target==null){
             d.target=d.form;
-            (d.groupForm?d.all.areas:d.group.children).add(d.target);
+            (d.groupForm?d.all.areas:d.all.bank.children).add(d.target);
         }else copy(d.form,d.target);
         d.dirty=true;
         return true;
@@ -567,6 +589,7 @@ public final class LibraryEditor extends Activity {
         if(previous!=null){previous.run();return;}
         if(d.form!=null || d.managing){d.managing=false;browse();return;}
         if(d.bin || d.group!=null){d.group=null;d.bin=false;d.offset=0;browse();return;}
+        if(d.editing){d.editing=false;browse();return;}
         if(!d.dirty){finish();return;}
         new AlertDialog.Builder(this).setTitle("변경을 취소할까요?")
             .setNegativeButton("계속 편집",null).setPositiveButton("저장 안 함",(a,i)->finish()).show();

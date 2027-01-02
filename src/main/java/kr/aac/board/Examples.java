@@ -12,7 +12,7 @@ import static kr.aac.board.Ui.*;
 /** A single reversible, read-only lesson. Its clock never touches IME preferences. */
 final class Examples extends View {
     private static final String[][] DATA={
-        {"스캔 속도","1초 간격이 2초로 바뀌면 한 그림에 더 오래 머물러요."},
+        {"스캔 속도","간격이 길수록 한 그림에 오래 머물러요."},
         {"조작 버튼 위치","손이 닿기 편한 쪽에 조작 버튼을 놓아요."},
         {"스위치 두 개","다음으로 움직이고, 선택으로 결정해요."},
         {"줄부터 고르기","줄을 고른 다음 그 안에서 한 장을 골라요."},
@@ -44,7 +44,7 @@ final class Examples extends View {
         {"머무르기로 보내기","한 번 가리킨 뒤 밖으로 나갔다 다시 가리켜요."},
         {"클릭하면 입력","같은 그림에서 눌렀다 떼요."},
         {"한 장씩 자동 이동","그림이 넘어가면 원하는 말에서 선택을 눌러요."},
-        {"한 장씩 두 스위치","다음으로 넘기고 선택을 눌러요."}
+        {"한 장씩 두 스위치","다음 버튼이나 옆으로 밀어서 넘겨요. 선택으로 입력해요."}
     };
     static String title(int i){return DATA[i][0];}
     static String note(int i){return DATA[i][1];}
@@ -89,7 +89,8 @@ final class Examples extends View {
         reduce=!motionAllowed(ui.context);
         play=ui.button("",BLUE,TINT,this::toggle);
         clock.setInterpolator(new LinearInterpolator());
-        clock.setDuration(topic==16?10400:topic==17||topic==18||topic==15?6800:DURATION);
+        clock.setDuration(topic==0?6000:topic==16||topic==17||topic==18||topic==15?6400:DURATION);
+        clock.setRepeatCount(ValueAnimator.INFINITE);
         clock.addUpdateListener(a->{time=(float)a.getAnimatedValue();invalidate();});
         clock.addListener(new AnimatorListenerAdapter(){
             public void onAnimationEnd(Animator a){ended=true;play.setText("다시 보기");}
@@ -170,29 +171,96 @@ final class Examples extends View {
             p.setColor(INK);p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
         }
     }
-    private void keys(Canvas c,float y,boolean select){
+    // Approach from nearby, compress on contact, then lift off the target.
+    private void tap(Canvas c,float x,float y,float down,float up){
+        if(time<down-.53f || time>up+.28f)return;
+        float contact=ease(down-.53f,.53f),lift=ease(up,.28f);
+        float slide=1-contact+lift;
+        int save=c.save();
+        c.translate((x>210?-30:30)*slide,(y>192?-25:25)*slide);
+        float size=(.65f+.35f*contact)*(1-.52f*lift);
+        c.scale(size,size,x,y);
+        pointer(c,x,y,time>=down && time<up?1:0,false);
+        c.restoreToCount(save);
+    }
+    private void keys(Canvas c,float y,boolean manual){
         for(int i=0;i<3;i++){
             int x=62+i*98;
             box(c,x,y,92,44,12,i==0?BLUE:i==1?WHITE:TINT);
-            label(c,i==0?"선택":i==1?"지우기":"보내기",i==2?x+10:x,y,15,i==0?WHITE:i==1?INK:BLUE);
+            label(c,i==0?"선택":i==1?(manual?"다음":"지우기"):"보내기",i==2?x+10:x,y,15,i==0?WHITE:i==1?INK:BLUE);
         }
         int saved=c.save();c.translate(221,y-9);send.setBounds(0,0,18,18);send.draw(c);c.restoreToCount(saved);
-        if(select)pointer(c,85,y+10,0,false);
+    }
+    boolean paired(){
+        return topic==0 || topic==1 || topic==2 || topic==5 || topic==30 || topic==16 || topic==18 || topic==22 || topic==32;
+    }
+    private void compare(Canvas c,boolean second){
+        int save=c.save();
+        if(second)c.translate(0,172);
+        box(c,160,82,320,164,18,MIST);
+        c.clipRect(0,0,320,164);
+        float t=time;
+        if(topic==16){
+            label(c,second?"카드 한 장씩":"글자 한 칸씩",160,21,16,BLUE);
+            String line="선생님 지금 물 더 주세요 ";
+            boolean down=false;
+            for(int i=0;i<4;i++){
+                float end=1.2f+i*1.35f;
+                if(t>=end)line=line.substring(0,second?line.lastIndexOf(' ',line.length()-2)+1:line.length()-1);
+                if(t>=end-.3f&&t<end)down=true;
+            }
+            box(c,160,62,296,42,12,WHITE);label(c,line+"│",160,62,17,INK);
+            box(c,160,122,145,46,12,down?BLUE:WHITE);
+            label(c,"지우기",160,122,17,down?WHITE:INK);
+            for(int i=0;i<4;i++)tap(c,207,126,.9f+i*1.35f,1.2f+i*1.35f);
+        }else if(topic==18){
+            boolean groups=second&&t<2;
+            label(c,second?"종류부터 고르기":"바로 고르기",160,19,16,BLUE);
+            for(int i=0;i<4;i++)card(c,(groups?6:0)+i,46+i*76,77,62,false);
+            label(c,t>=(second?4:2)?"✓ 물":groups?"음식":"물",160,141,17,INK);
+            tap(c,second?133:57,91,1.42f,2);
+            if(second)tap(c,57,91,3.42f,4);
+        }else if(topic==5 || topic==30){
+            label(c,second?"누른 채 옮기고 떼기":"같은 그림에서 클릭",160,20,16,BLUE);
+            float k=second?ease(1.55f,1.5f):0;
+            float up=second?3.6f:1.75f;
+            for(int i=0;i<3;i++)card(c,i,65+95*i,79,67,false,t>=1.1f&&t<up&&i==(k>.5f?1:0)?0xffbedfff:WHITE);
+            tap(c,79+k*95,93,1.1f,up);
+            if(t>=up)label(c,"✓ "+names[second?1:0],160,144,17,BLUE);
+        }else if(topic==22){
+            label(c,second?"짧게 밀기":"보통 거리",160,18,16,BLUE);
+            card(c,0,160,65,45,false);
+            tap(c,160,135-(second?36:66)*ease(1.3f,1.4f),1,3.1f);
+            if(t>3.5f)label(c,"✓ 물",160,133,16,BLUE);
+        }else if(topic==0){
+            label(c,second?"2초마다":"1초마다",160,23,16,BLUE);
+            for(int i=0;i<3;i++)card(c,i,62+98*i,96,78,i==(int)(t*6/6.4f/(second?2:1))%3);
+        }else if(topic==1){
+            label(c,second?"아래쪽":"위쪽",160,17,15,BLUE);
+            for(int i=0;i<3;i++)card(c,i,65+95*i,second?63:119,52,i==1);
+            keys(c,second?132:56,false);
+            tap(c,77,second?134:57,2,2.5f);
+        }else{
+            boolean wheel=topic==32,manual=wheel||second;
+            label(c,wheel?(second?"옆으로 밀기":"다음 누르기"):(second?"두 스위치":"자동 이동"),160,16,15,BLUE);
+            float k=ease(2,.35f);
+            for(int i=0;i<3;i++)card(c,i,wheel?160+96*(i-k):65+95*i,65,wheel?48+15*Math.max(0,1-Math.abs(i-k)):57,i==(k<.5?0:1));
+            if(t<4.5f)keys(c,134,manual);
+            else label(c,"✓ "+names[1],160,134,18,BLUE);
+            if(wheel&&second)tap(c,218-116*ease(1.1f,.9f),75,1,2);
+            else if(manual)tap(c,180,137,1.5f,2);
+            tap(c,79,137,4,4.5f);
+        }
+        c.restoreToCount(save);
     }
     private void extra(Canvas c,float t){
-        if(topic==30){
-            card(c,0,160,120,102,false,t>1.5f && t<2.6f?0xffb6e4ff:WHITE);
-            if(t>1.5f && t<2.6f)pointer(c,180,152,0,false);
-            if(t>=2.6f)label(c,"✓ 물",160,224,20,BLUE);
-            return;
-        }else if(topic==31 || topic==32){
-            label(c,topic==31?"자동 이동":"다음",160,24,16,BLUE);
-            if(topic==32 && t>1 && t<2)pointer(c,181,28,0,false);
+        if(topic==31){
+            label(c,"자동 이동",160,24,16,BLUE);
             float k=ease(2,.3f);
             for(int i=0;i<3;i++)card(c,i,160+(i-k)*114,115,58+41*Math.max(0,1-Math.abs(i-k)),i==(k<.5?0:1));
-            if(t<4.6f)keys(c,223,t>4 && t<4.6f);
+            if(t<4.6f)keys(c,223,false);
             else label(c,"✓ "+names[1],160,225,20,BLUE);
-            return;
+            tap(c,85,233,4,4.6f);return;
         }else if(topic==28 || topic==29){
             boolean confirm=topic==29;
             boolean done=t>=4.9f;
@@ -202,24 +270,15 @@ final class Examples extends View {
                 card(c,0,90,169,86,false);
                 box(c,226,169,115,52,14,t>2?BLUE:WHITE);
                 label(c,"자동 보내기",226,169,16,t>2?WHITE:BLUE);
-                if(t<2)pointer(c,103,186,0,false);
+                tap(c,103,186,1.3f,2);
             }else{
                 box(c,160,166,160,58,14,TINT);
                 label(c,t<2||done?"보내기":"다시 가리켜요",160,166,18,BLUE);
-                if(!done)pointer(c,203+78*(ease(2,.5f)-ease(2.8f,.5f)),178,t<2?ease(.4f,1.6f):ease(3.3f,1.6f),true);
+                if(!done)pointer(c,203+45*(1-ease(0,.4f))+78*(ease(2,.5f)-ease(2.8f,.5f)),178,t<2?ease(.4f,1.6f):ease(3.3f,1.6f),true);
             }
             return;
         }
-        if(topic==18){
-            boolean direct=t<2.6f, groups=!direct && t<4.2f;
-            boolean result=direct?t>=1.6f:t>=5.5f;
-            boolean down=direct?t>1&&t<1.6f:groups?t>3.4f:t>4.9f&&t<5.5f;
-            label(c,direct?"한 번에 · 물":groups?"먼저 · 음식":"그다음 · 물",160,26,18,BLUE);
-            for(int i=0;i<6;i++)card(c,groups?6+i:i,72+i%3*88,82+i/3*82,63,false);
-            if(down)pointer(c,groups?175:87,94,0,false);
-            box(c,160,233,260,42,12,WHITE);
-            label(c,result?"물  │":"│",160,233,19,BLUE);
-        }else if(topic==19 || topic==25){
+        if(topic==19 || topic==25){
             int phase=topic==25?(t<2?0:1):Math.min(2,(int)(t/2.1f));
             label(c,topic==25?(phase==0?"그림":"물만 실사로"):Easy.TYPES[phase],160,48,20,BLUE);
             for(int j=0;j<3;j++){
@@ -230,7 +289,7 @@ final class Examples extends View {
                 if(topic==19)pulse+=(float)Math.sin(Math.PI*ease(3.8f,.8f));
                 card(c,i,64+j*96,145,85-18*pulse,false);
             }
-            if(topic==25&&t<2)pointer(c,75,180,0,false);
+            if(topic==25)tap(c,75,180,1.45f,2);
             if(topic==19)for(int i=0;i<3;i++)box(c,137+23*i,232,i==phase?19:7,7,4,i==phase?BLUE:0xffced6e1);
         }else if(topic==20 || topic==21){
             boolean next=topic==20;
@@ -239,31 +298,25 @@ final class Examples extends View {
             boolean down=next?(t>1.1f&&t<1.7f||t>3.3f&&t<3.9f):t>2&&t<2.7f;
             box(c,160,202+(down?5:0),172,54,12,down?BLUE:WHITE);
             label(c,!next&&t>=2.7f?"✓  밥":keyName,160,202+(down?5:0),20,down?WHITE:INK);
-        }else if(topic==22){
-            boolean shortMove=t>3.1f;
-            float k=ease(shortMove?3.6f:.5f,1.6f);
-            label(c,shortMove?"짧게":"보통",160,36,18,BLUE);
-            card(c,0,160,81,72,false);
-            float r=shortMove?32:86;
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff92bdf5);c.drawCircle(160,187,r,p);
-            if(t%3.1f<2.6f)pointer(c,160,187-(r+18)*k,0,false);
+            if(next){tap(c,216,210,1.1f,1.7f);tap(c,216,210,3.3f,3.9f);}
+            else tap(c,216,210,2,2.7f);
         }else if(topic==23){
             float k=ease(.9f,1.25f),out=ease(4,1);
             label(c,"내 카드  "+(t>2&&t<4.6f?"2장":"1장"),160,27,16,BLUE);
             card(c,1,108,89,70,false);
             card(c,0,212,205,70,t<2);
             if(out<1)card(c,0,212,mix(205,89,k),70*(1-out),false);
-            if(t<2.2f||t>3.4f&&t<4.2f)pointer(c,230,mix(220,110,k),0,false);
+            tap(c,230,220,.58f,.9f);tap(c,230,110,3.5f,4);
         }else if(topic==24){
             float k=ease(1,1.4f)-ease(4.1f,1.2f);
             card(c,1,157-94*k,120,76,false);card(c,2,253,120,76,false);
             card(c,0,63+94*k,120-33*(float)Math.sin(Math.PI*k),76,true);
             label(c,"앞으로        뒤로",160,222,17,BLUE);
-            if(t<2.4f)pointer(c,73+94*k,145,0,false);
-            if(t>3.65f&&t<4.3f)pointer(c,106,228,0,false);
+            tap(c,73+94*k,145,.6f,2.4f);
+            tap(c,106,228,3.65f,4.3f);
         }else if(topic==26){
             label(c,"추천 10장",160,39,18,BLUE);
-            if(t<1.3f)pointer(c,197,47,0,false);
+            tap(c,197,47,.7f,1.3f);
             for(int i=0;i<10;i++){
                 float k=ease(1+i*.31f,.68f);
                 if(k>0)card(c,i,44+i%5*58,110+i/5*80+(1-k)*22,52*k,false);
@@ -278,11 +331,16 @@ final class Examples extends View {
                 label(c,"보내기",246,197,17,BLUE);
                 send.setBounds(191,187,211,207);send.draw(c);
             }else keys(c,197,false);
-            if(t<3)pointer(c,150+111*ease(.5f,1.7f),240-35*ease(.5f,1.7f),0,false);
+            tap(c,drag?251:271,206,2.46f,3);
         }
     }
     @Override protected void onDraw(Canvas c) {
         int save=c.save();
+        if(paired()){
+            c.scale(getWidth()/320f,getHeight()/336f);
+            compare(c,false);compare(c,true);
+            c.restoreToCount(save);return;
+        }
         c.scale(getWidth()/320f,getHeight()/276f);
         box(c,160,138,320,276,24,0xfff2f5f9);
         c.clipRect(3,4,317,272);
@@ -291,22 +349,18 @@ final class Examples extends View {
         float slide=ease(1.1f,1.35f);
         int hit=1;
         float commit=4.3f;
-        if(topic==16 || topic==17){
-            boolean hold=topic==17;
-            boolean whole=hold || t>=3.2f;
-            float cycle=hold || !whole?t:t-3.2f;
-            boolean pressed=hold?t>=1 && t<4.9f:cycle>=.42f && cycle<2.82f && (cycle-.42f)%.60f<.22f;
-            int steps=Math.min(4, Math.max(0, (int)Math.floor((cycle-(hold?1f:.64f))/(hold?1f:.60f))+1));
+        if(topic==17){
+            boolean pressed=t>=1 && t<4.9f;
+            int steps=Math.min(4,(int)t);
             String line="선생님 지금 물 더 주세요 ";
-            for(int i=0;i<steps;i++)
-                line=line.substring(0,whole?line.lastIndexOf(' ',line.length()-2)+1:line.length()-1);
-            label(c,hold?(t<1?"한 번 꾹":t<4.9f?"누르는 중":"손을 떼면 멈춰요"):whole?"한 번에 카드 한 장":"한 번에 한 글자",160,44,18,BLUE);
+            for(int i=0;i<steps;i++)line=line.substring(0,line.lastIndexOf(' ',line.length()-2)+1);
+            label(c,t<1?"한 번 꾹":t<4.9f?"누르는 중":"손을 떼면 멈춰요",160,44,18,BLUE);
             box(c,160,108,298,72,14,WHITE);
             label(c,line+"│",160,108,17,INK);
-            label(c,hold?steps+"장 지움":steps+"번 누름",160,163,14,MUTED);
+            label(c,steps+"장 지움",160,163,14,MUTED);
             box(c,160,208,166,58,15,pressed?BLUE:WHITE);
             label(c,"지우기",160,208,19,pressed?WHITE:INK);
-            if(pressed)pointer(c,215,220,0,false);
+            tap(c,215,220,1,4.9f);
             c.restoreToCount(save);return;
         }
         if(topic==15){
@@ -317,10 +371,10 @@ final class Examples extends View {
                 for(int i=0;i<7;i++)card(c,i,160+(x[i]-1)*92,139+(y[i]-1)*74,57,false);
                 box(c,252,139,74,54,12,WHITE);
                 label(c,"→ 다음",252,139,15,BLUE);
-                pointer(c,160+92*ease(.6f,1.6f),139,0,false);
+                tap(c,160+92*ease(.6f,1.6f),139,.55f,2.33f);
             }else{
                 card(c,7,160,65,57,false);
-                if(t<5)pointer(c,160,139-74*ease(3.1f,1.55f),0,false);
+                if(t<5)tap(c,160,139-74*ease(3.1f,1.55f),3.1f,4.7f);
                 else label(c,"✓  고기",160,200,20,BLUE);
             }
             c.restoreToCount(save);return;
@@ -340,34 +394,25 @@ final class Examples extends View {
                 float w=mix(68,67+65*Math.max(0,1-Math.abs(d)),k);
                 card(c,i,mix(42+79*i,160+108*d,k),126,w,false);
             }
-            if(t>2.42f && t<3.85f)pointer(c,244-155*swipe,145,0,false);
-            if(t>4 && t<4.55f)pointer(c,174,140,0,false);
+            tap(c,244-155*swipe,145,2.42f,3.85f);
+            tap(c,174,140,4,4.55f);
             hit=2;commit=4.55f;
         } else if(topic==3) {
             int selected=t<1.35f?0:t<2.8f?3:t<4?4:5;
             for(int i=0;i<6;i++)card(c,i,70+90*(i%3),62+87*(i/3),66,t<2.4f?i/3==selected/3:i==selected);
-            keys(c,231,t>2&&t<2.4f||t>4.65f&&t<5.1f);
+            keys(c,231,false);tap(c,81,237,2,2.4f);tap(c,81,237,4.65f,5.1f);
             hit=5;commit=5.1f;
-        } else if(topic==1) {
-            float k=ease(1.35f,1.5f);
-            for(int i=0;i<3;i++)card(c,i,64+i*96,mix(166,100,k),82,i==1);
-            keys(c,mix(48,221,k),false);
-        } else if(topic==0 || topic==2 || topic==12 || topic==9 || topic==11){
-            float seconds=t*.75f;
-            int pos=topic==0 ? (seconds<2?(int)seconds:seconds<4?0:1) :
-                    topic==9 ? Math.min(2,(int)(t/2)) : t<1.9f ? 0 : 1;
+        } else if(topic==12 || topic==9 || topic==11){
+            int pos=topic==9 ? Math.min(2,(int)(t/2)) : t<1.9f ? 0 : 1;
             for(int i=0;i<3;i++)card(c,i,64+i*96,118,82,i==pos);
-            if(topic==0) label(c,seconds<2?"1초마다":"2초마다",160,212,20,BLUE);
             if(topic==9) {
                 label(c,names[pos],167,215,21,BLUE);
                 for(int j=0;j<3;j++)box(c,123+j*6,215,3,7+11*(float)Math.abs(Math.sin(t*6+j)),2,BLUE);
             }
-            if(topic==2 || topic==12) {
-                boolean two=topic==2;
+            if(topic==12) {
                 box(c,160,33,145,34,10,WHITE);
-                label(c,two?"다음":"멈춤",160,33,14,INK);
-                if(two&&t>1.35f&&t<1.9f)pointer(c,199,39,0,false);
-                keys(c,216,t>3.55f&&t<4.1f);
+                label(c,"멈춤",160,33,14,INK);
+                keys(c,216,false);tap(c,81,222,3.55f,4.1f);
                 commit=4.1f;
             }
             if(topic==11) {
@@ -377,12 +422,12 @@ final class Examples extends View {
         } else if(topic==8) {
             for(int i=1;i<4;i++)card(c,i,65+(i-1)*95,151+slide*27,73,false);
             card(c,0,160-95*slide,150-88*slide,80-12*slide,true);
-            if(t>3.2f && t<3.85f)pointer(c,76,68,0,false);
+            tap(c,76,68,3.2f,3.85f);
             hit=0;commit=3.85f;
         } else {
             hit=topic==5 ? 1:0;
             boolean hold=topic==10;
-            commit=topic==7?2.5f:4.3f;
+            commit=topic==7?2.5f:topic==13?2.15f:4.3f;
             for(int i=0;i<3;i++){
                 boolean touching=t>1.55f && t<commit && i==(topic==5 && t>=2.7f?1:0);
                 if(topic==5 && touching)box(c,64+i*96,123,90,102,17,BLUE);
@@ -392,8 +437,9 @@ final class Examples extends View {
             }
             float travel=ease(.45f,1.15f);
             float x=mix(240,75,travel)+(topic==5 ? 96*ease(2,1.4f):0);
-            if(t<commit || topic==7 && t>2.98f && t<3.4f)
-                pointer(c,x,mix(206,136,travel),hold?ease(1.6f,2.68f):0,topic==10);
+            if(topic==7)tap(c,75,136,3.12f,3.4f);
+            if(hold && t<commit)pointer(c,x,mix(206,136,travel),ease(1.6f,2.68f),true);
+            if(!hold)tap(c,75,136,1.55f,commit);
             if(topic==7 && t>=commit)label(c,t<3?"첫 터치":"두 번 닿아도 한 번만 입력",160,45,15,MUTED);
         }
         if(t>=commit && topic!=0 && topic!=1 && topic!=4 && topic!=9){

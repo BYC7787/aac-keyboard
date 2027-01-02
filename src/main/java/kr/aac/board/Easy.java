@@ -153,7 +153,7 @@ final class Easy {
     static final String[] COUNTS={"최대 12장","세로 6장 · 가로 3장","세로 4장 · 가로 2장"};
     static String wheelInfo(int method){
         return "여러 그림이 복잡할 때 좋아요. 이전·현재·다음 중 가운데만 크게 보여요. "+
-            (method==0?"옆으로 밀고 가운데를 눌러요.":method==1?"자동으로 넘어가면 선택을 눌러요.":"다음으로 넘기고 선택을 눌러요.")+
+            (method==0?"옆으로 밀고 가운데를 눌러요.":method==1?"자동으로 넘어가면 선택을 눌러요.":"다음 버튼이나 옆으로 밀어서 넘긴 뒤 선택을 눌러요.")+
             " 멀리 있는 말은 더 많이 넘겨야 해요.";
     }
     LinearLayout sizeSample(int i){
@@ -254,7 +254,7 @@ final class Easy {
             case "method":
                 option(key,0,METHODS[0],"손가락이나 마우스로 그림을 눌러요.");
                 option(key,1,METHODS[1],"노란 테두리가 오면 선택만 눌러요.");
-                option(key,2,METHODS[2],"다음으로 옮기고 선택으로 결정해요.");
+                option(key,2,METHODS[2],"두 스위치로 다음과 선택을 눌러요. 지우기와 보내기도 고를 수 있어요.");
                 option(key,3,METHODS[3],"그림 쪽으로 밀고 떼요. 오른쪽은 다음 쪽이에요.");
                 break;
             case "path":
@@ -277,7 +277,7 @@ final class Easy {
                 option(key,0,"한 글자씩","공백도 한 글자로 지워요.");
                 option(key,1,"카드 한 장씩","‘쉬는 시간’과 뒤의 공백을 한 번에 지워요.");
                 page.addView(ui.label("이전 글이나 커서를 옮긴 뒤에는 한 글자씩 지워요.",15,MUTED));
-                if(scan())page.addView(ui.label(get("scanView")==3?"한 장씩 보기에서는 바로 한 번 지워요.":"격자에서는 확인 후 한 번 지워요.",15,MUTED));
+                if(scan())page.addView(ui.label("지우기를 고르면 바로 한 번 지워요.",15,MUTED));
                 break;
             case "repeat":
                 option(key,0,"한 번만 지워요","오래 눌러도 한 번만 지워요.");

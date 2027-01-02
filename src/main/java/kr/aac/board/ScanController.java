@@ -25,13 +25,11 @@ final class ScanController {
                 : code==KeyEvent.KEYCODE_ENTER || code==KeyEvent.KEYCODE_NUMPAD_ENTER || code==KeyEvent.KEYCODE_SPACE;
     }
     private TextView guarded,instantDelete;
-    private boolean dialog;
     private int pending=-1;
     private long began;
     private boolean safe;
     void guardAction(TextView target,TextView erase){guarded=target;instantDelete=erase;}
     void invalidatePress(){safe=false;}
-    void protect(TextView target){guarded=target;dialog=true;}
     private boolean sensitive(){
         return guarded!=null && running && !targets.isEmpty() && (targets.get(index)==guarded || targets.get(index)==instantDelete);
     }
@@ -91,7 +89,7 @@ final class ScanController {
         return end;
     }
     private boolean group() {
-        if (dialog || !rows() || rowStart>=0) return false;
+        if (!rows() || rowStart>=0) return false;
         TextView t=targets.get(index);
         return t!=pause && t.getParent()!=controls && t.getParent()!=select.getParent();
     }
@@ -161,7 +159,7 @@ final class ScanController {
 
     void reset() {
         stop();
-        dialog=false;guarded=null;instantDelete=null;pending=-1;
+        guarded=null;instantDelete=null;pending=-1;
         wheel=null;
         targets.clear();
     }
