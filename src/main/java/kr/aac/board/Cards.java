@@ -10,20 +10,27 @@ final class Cards {
     static final String ORIGINAL = "original";
 
     static final class Card {
-        final String id, emoji, label;
+        final String id;
+        String emoji, label, phrase, art, photo="";
+        boolean hidden, archived, personal;
+        int preset=-1;
+        boolean ready(){return !personal || !phrase.trim().isEmpty();}
         final List<Card> children = new ArrayList<>();
 
         Card(String[] fields) {
             id = fields[0];
             emoji = fields[2];
             label = fields[3];
+            phrase=label; art=id.equals("shelf")?"":id;
         }
 
         String asset(String style) {
-            return style + "/" + id + ".jpg";
+            return style + "/" + art + ".jpg";
         }
     }
 
+    // A private shelf. Never included in the keyboard's areas or word lookup.
+    final Card bank=new Card(new String[]{"shelf","","🔒","보관함"});
     final List<Card> areas = new ArrayList<>();
     Card area;
     List<Card> deck;
@@ -57,12 +64,13 @@ final class Cards {
 
     String tap(int index) {
         Card chosen = visible().get(index);
-        if (deck!=null) return chosen.label+" ";
+        if(!chosen.ready())return null;
+        if (deck!=null) return chosen.phrase+" ";
         if (area == null) {
             area = chosen;
             return null;
         }
         area = null;
-        return chosen.label + " ";
+        return chosen.phrase + " ";
     }
 }

@@ -21,6 +21,10 @@ final class Photos {
     }
 
     Cards readCards() {
+        return Library.read(this,context.getSharedPreferences("input_mode",0),false);
+    }
+
+    Cards originals() {
         try {
             return new Cards(context.getAssets().open("cards.tsv"));
         } catch (IOException e) {
@@ -54,6 +58,8 @@ final class Photos {
         settings.edit().putString(card.id,style).apply();
     }
 
+    static void forget(String path){cache.remove(path);}
+
     void prepareDrag(Cards data,SharedPreferences options) {
         java.util.List<Cards.Card> items=Deck.active(options)?Deck.saved(data,options):data.areas;
         String[] styles=new String[Math.min(items.size(),7)];
@@ -65,6 +71,20 @@ final class Photos {
     }
 
     private Bitmap load(Cards.Card card,String style) {
+        if(Cards.ORIGINAL.equals(style))return null;
+        if(!card.photo.isEmpty()){
+            Bitmap own=cache.get(card.photo);
+            if(own==null){
+                BitmapFactory.Options opts=new BitmapFactory.Options();
+                opts.inSampleSize=2;
+                File source=new File(context.getNoBackupFilesDir(),card.photo);
+                if(!source.isFile())source=new File(context.getCacheDir(),card.photo);
+                own=BitmapFactory.decodeFile(source.getPath(),opts);
+                if(own!=null)cache.put(card.photo,own);
+            }
+            if(own!=null)return own;
+        }
+        if(card.art.isEmpty())return null;
         String path = card.asset(style);
         Bitmap image = cache.get(path);
         if (image == null && !Cards.ORIGINAL.equals(style)) {

@@ -180,6 +180,7 @@ final class CardWheel extends LinearLayout {
             ViewGroup.LayoutParams lp=tile.getLayoutParams();
             lp.height=h;
             tile.setLayoutParams(lp);
+            tile.setTag(card.personal);
             String name=card.label;
             if (index<pins) name="★ "+name;
             if (main && compact && area==null && index>=pins) name+=" ›";

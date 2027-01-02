@@ -23,7 +23,18 @@ final class Deck {
     }
     static ArrayList<Cards.Card> saved(Cards data,SharedPreferences p) {
         ArrayList<Cards.Card> result=words(data,p.getString("deck",START));
-        return result.isEmpty() ? words(data,START) : result;
+        if(!result.isEmpty())return result;
+        return recommended(data);
+    }
+    static ArrayList<Cards.Card> recommended(Cards data){
+        ArrayList<Cards.Card> result=words(data,START);
+        // Hidden recommendations must never cause a private word to be picked for the student.
+        if(result.isEmpty()){
+            for(Cards.Card group:data.areas)for(Cards.Card c:group.children){
+                if(!c.personal){result.add(c);return result;}
+            }
+        }
+        return result;
     }
 
     private final Ui ui;
@@ -125,8 +136,8 @@ final class Deck {
         top.addView(actions);
         LinearLayout heading=line();
         add(heading,ui.label("전체 카드",17,INK),1);
-        heading.addView(button("추천 10장",()->{
-            list.clear();list.addAll(words(data,START));current=-1;render();picked.scrollTo(0,0);
+        heading.addView(button("추천 카드",()->{
+            list.clear();list.addAll(recommended(data));current=-1;render();picked.scrollTo(0,0);
         }));
         lower.addView(heading);
         library=new ScrollView(ui.context);
@@ -232,8 +243,10 @@ final class Deck {
             });
             add(row,t,1);
         }
+        Map<Cards.Card,Integer> positions=new HashMap<>();
+        for(int i=0;i<list.size();i++)positions.put(list.get(i),i);
         for (Map.Entry<Cards.Card,TextView> e:stock.entrySet()) {
-            int index=list.indexOf(e.getKey());
+            int index=positions.getOrDefault(e.getKey(),-1);
             TextView t=e.getValue();
             if (t.getTag()==null || t.isSelected()!=(index>=0) || styles.containsKey(e.getKey().id))
                 face(t,e.getKey(),false,index);

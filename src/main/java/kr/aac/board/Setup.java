@@ -30,7 +30,7 @@ public final class Setup extends Activity {
     private boolean tour, enabled, active;
     private Ui ui;
     private Photos photos;
-    private Cards cards;
+    private Cards cards, samples;
     private InputMode mode;
     private InputMethodManager keyboard;
     private SharedPreferences guide;
@@ -47,6 +47,7 @@ public final class Setup extends Activity {
         mode=new InputMode(this);
         photos=new Photos(this);
         cards=photos.readCards();
+        samples=photos.originals();
         guide=getSharedPreferences("guide",MODE_PRIVATE);
         easy=new Easy(ui,photos,cards,mode,state==null?null:state.getBundle("easy"));
         status();
@@ -61,8 +62,14 @@ public final class Setup extends Activity {
             choice=state.getString("choice");
         }
         if (state!=null) speedParent=state.getInt("speedParent");
-        if (state!=null) draft=state.getString("draft","");
+        Object retained=getLastNonConfigurationInstance();
+        if(retained instanceof String)draft=(String)retained;
         show(state==null ? (tour ? INTRO : HOME) : state.getInt("screen"));
+    }
+
+    // Keep rehearsal text in memory across rotation only, never in saved state.
+    @Override public Object onRetainNonConfigurationInstance(){
+        return practice==null?draft:practice.getText().toString();
     }
 
     @Override protected void onSaveInstanceState(Bundle b) {
@@ -75,7 +82,7 @@ public final class Setup extends Activity {
         b.putInt("screen",screen);
         b.putInt("speedParent",speedParent);
         b.putBoolean("tour",tour);
-        b.putString("draft",practice==null ? draft : practice.getText().toString());
+
     }
 
     private int dp(int n) { return ui.dp(n); }
@@ -298,6 +305,7 @@ public final class Setup extends Activity {
                 row("카드 모양",null,NAMES[java.util.Arrays.asList(STYLES).indexOf(photos.base())],false,()->{
                     easy.d.clear();show(STYLE);
                 });
+                row("카드와 분류 만들기",null,"＋ 편집",true,()->startActivityForResult(new Intent(this,LibraryEditor.class),81));
                 if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(SETTINGS));
                 else if (mode.current()!=2) {
                     int n=new Shortcuts(cards,mode.prefs).count();
@@ -433,6 +441,7 @@ public final class Setup extends Activity {
                 if (Deck.active(mode.prefs)) note("내 카드에서 원하는 말을 골라 보세요.");
                 else if(mode.current()==1 && mode.prefs.getBoolean("manual",false))
                     note("다음으로 옮기고 선택을 눌러 보세요.");
+                else if(mode.prefs.contains(Library.KEY))note("종류를 고르고 그 안에서 그림을 골라 보세요.");
                 else note(new String[]{"음식을 누르고 물을 눌러 보세요.","시작을 누르고 음식과 물에 노란 테두리가 오면 선택을 누르세요.","오른쪽 위로 밀어 음식을 고른 다음 위로 밀어 물을 골라요."}[mode.current()]);
                 field(scroll);
                 button("완료",this::done);
@@ -454,6 +463,7 @@ public final class Setup extends Activity {
                 easyLink();
                 String summary=InputMode.NAMES[mode.current()]+(Deck.active(mode.prefs) ? " · 한 단계" : " · 두 단계");
                 row("키보드 설정",summary,"",false,()->show(SETTINGS));
+                row("카드와 분류 만들기",null,"＋ 편집",true,()->startActivityForResult(new Intent(this,LibraryEditor.class),81));
                 if (Deck.active(mode.prefs)) row("내 카드",null,Deck.saved(cards,mode.prefs).size()+"장",false,()->openDeck(HOME));
                 if (mode.current()==1 && !mode.prefs.getBoolean("manual",false)) speedRow();
                 page=outer;
@@ -478,7 +488,7 @@ public final class Setup extends Activity {
         box.addView(text(info,15,MUTED,false));
         LinearLayout line=new LinearLayout(this);
         line.setGravity(Gravity.CENTER);
-        for(Cards.Card c:Deck.words(cards,ids)){
+        for(Cards.Card c:Deck.words(samples,ids)){
             TextView t=text("",14,INK,true);
             t.setGravity(Gravity.CENTER);
             photos.show(t,c,photos.style(c),dp(50),c.label);
@@ -571,6 +581,10 @@ public final class Setup extends Activity {
             }else if(!review){
                 easy.d.putInt("step",i+1);show(EASY);
             }else{
+                if(easy.get("path")==0 && easy.count()==0){
+                    Toast.makeText(this,"한 단계에서 쓸 그림을 직접 골라 주세요.",Toast.LENGTH_SHORT).show();
+                    openDeck(EASY);return;
+                }
                 easy.apply();
                 easy.d.clear();
                 if(tour)guide.edit().putBoolean("seen",true).apply();
@@ -605,7 +619,7 @@ public final class Setup extends Activity {
         for (int i=0;i<2;i++) {
             if (i==0 && single) continue;
             if (i==1 && !single) line.addView(text("   →   ",18,BLUE,true));
-            Cards.Card c=i==0?cards.areas.get(1):water;
+            Cards.Card c=i==0?samples.areas.get(1):water;
             TextView t=text("",14,INK,true);
             t.setGravity(Gravity.CENTER);
             photos.show(t,c,photos.style(c),dp(54),c.label);
@@ -641,7 +655,7 @@ public final class Setup extends Activity {
         boolean guard=mode.prefs.getBoolean("guard",true);
         note("켜면 빈 칸에 고른 카드 한 장이 확인 없이 전송돼요. 잘못 누르거나 연달아 누르면 같은 말이 여러 번 갈 수 있어요.");
         exampleLink(28);
-        row("자동 보내기","보내기 지원 앱에서만 작동해요. 머무르기로 고른 말은 직접 보내요.",auto?"켬":"끔",auto,()->{
+        row("자동 보내기","보내기 지원 앱에서만 작동해요. 개인화 카드와 머무르기로 고른 말은 직접 보내요.",auto?"켬":"끔",auto,()->{
             mode.prefs.edit().putBoolean("autoSend",!auto).apply();show(SEND_OPTIONS);
         });
         section("반복 전송 줄이기");
@@ -675,7 +689,7 @@ public final class Setup extends Activity {
         LinearLayout samples=new LinearLayout(this);
         samples.setBaselineAligned(false);
         for (int i=0;i<3;i++) {
-            Cards.Card card=cards.areas.get(i);
+            Cards.Card card=this.samples.areas.get(i);
             TextView tile=text("",15,INK,true);
             tile.setGravity(Gravity.CENTER);
             tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -898,7 +912,7 @@ public final class Setup extends Activity {
             ui.gap(words,8);words.addView(text("현재 선택  "+value,14,BLUE,true));
         }
         ui.gap(words,16);
-        Examples scene=new Examples(ui,photos,cards,id);
+        Examples scene=new Examples(ui,photos,samples,id);
         movie=scene;
         content.addView(scene,dp(side),dp(side*86/100));
         if(wide){
@@ -936,7 +950,7 @@ public final class Setup extends Activity {
     }
 
     private Cards.Card sampleCard() {
-        for (Cards.Card group:cards.areas)
+        for (Cards.Card group:this.samples.areas)
             for (Cards.Card c:group.children) if (c.id.equals("14")) return c;
         return cards.areas.get(0).children.get(0);
     }
@@ -946,6 +960,7 @@ public final class Setup extends Activity {
         example.setGravity(Gravity.CENTER_VERTICAL);
         example.setBaselineAligned(false);
         java.util.ArrayList<Cards.Card> samples=Deck.active(mode.prefs)?Deck.saved(cards,mode.prefs):Deck.words(cards,"14,52");
+        if(samples.isEmpty())samples.add(cards.areas.get(0));
         for (Cards.Card c:samples.subList(0,Math.min(2,samples.size()))) {
             TextView v=text("",15,INK,true);
             v.setGravity(Gravity.CENTER);
@@ -988,7 +1003,7 @@ public final class Setup extends Activity {
         LinearLayout strip=new LinearLayout(this);
         strip.setBaselineAligned(false);
         Cards.Card food=cards.areas.get(0);
-        for (Cards.Card group:cards.areas) if ("13".equals(group.id)) food=group;
+        for (Cards.Card group:this.samples.areas) if ("13".equals(group.id)) food=group;
         for (Cards.Card item:food.children.subList(0,Math.min(3,food.children.size()))) {
             TextView t=text("",16,INK,true);
             t.setGravity(Gravity.CENTER);
@@ -1003,6 +1018,8 @@ public final class Setup extends Activity {
         EditText e=new EditText(this);
         practice=e;
         e.setId(android.R.id.edit);
+        e.setSaveEnabled(false);
+        if(Build.VERSION.SDK_INT>=26)e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         e.setText(draft);
         e.setSelection(draft.length());
         e.setHint("고른 말이 여기에 보여요");
@@ -1054,6 +1071,15 @@ public final class Setup extends Activity {
         if (page!=null && (enabled!=wasEnabled || active!=wasActive)) {
             if (screen==CONNECT && active) show(TRY);
             else if (screen==CONNECT || screen==HOME) show(screen);
+        }
+    }
+
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==81 && result==RESULT_OK){
+            cards=photos.readCards();
+            easy=new Easy(ui,photos,cards,mode,null);
+            show(screen);
         }
     }
 

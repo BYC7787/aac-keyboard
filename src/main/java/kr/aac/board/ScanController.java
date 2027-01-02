@@ -264,7 +264,8 @@ final class ScanController {
         if (name==null) name = target.getText();
         Visuals.control(select,"선택");
         select.setContentDescription("선택, " + name);
-        if (prefs.getBoolean("speak",false)) cues.say(name.toString());
+        if(Boolean.TRUE.equals(target.getTag()))cues.quiet();
+        else if (prefs.getBoolean("speak",false)) cues.say(name.toString());
         reveal(target);
         timer.removeCallbacks(tick);
         if (!manual()) timer.postDelayed(tick,prefs.getInt(INTERVAL,1500));

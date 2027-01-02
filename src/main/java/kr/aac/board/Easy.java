@@ -157,6 +157,7 @@ final class Easy {
             " 멀리 있는 말은 더 많이 넘겨야 해요.";
     }
     LinearLayout sizeSample(int i){
+        Cards cards=photos.originals();
         LinearLayout frame=ui.column();
         frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         int cols=4-i,rows=i==0?3:2,side=dp(96/cols);
@@ -176,6 +177,7 @@ final class Easy {
         return frame;
     }
     private void styles(){
+        Cards cards=photos.originals();
         String[] lines={"AI로 간단하게 그렸어요.","AI로 사진처럼 만들었어요.","이모지는 기기마다 모양이 다를 수 있어요."};
         int w=ui.context.getResources().getConfiguration().screenWidthDp;
         if(w>=730){

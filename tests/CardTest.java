@@ -33,6 +33,27 @@ public class CardTest {
         check(board.visible().size() == 40 && "카드 39 ".equals(board.tap(39)),"Long card list");
     }
 
+    private static void testCustom() throws IOException {
+        Cards data=new Cards(Files.newInputStream(ASSETS.resolve("cards.tsv")));
+        Cards.Card group=new Cards.Card(new String[]{"u_group","","☆","분류"});
+        Cards.Card word=new Cards.Card(new String[]{"u_word","","☆","짧은 이름"});
+        word.personal=true;
+        word.phrase="";
+        data.bank.children.add(word);
+        check(data.visible().size()==12 && !data.visible().contains(data.bank),"Private shelf leaked");
+        data.deck=Collections.singletonList(word);
+        check(data.tap(0)==null,"An empty private card must not insert a label");
+        word.phrase="여러 낱말로 만든 문장";
+        check((word.phrase+" ").equals(data.tap(0)),"Custom deck phrase");
+        data.deck=null;
+        data.bank.children.remove(word);
+        group.children.add(word);
+        data.areas.add(group);
+        Collections.swap(data.areas,0,data.areas.size()-1);
+        check(data.tap(0)==null && (word.phrase+" ").equals(data.tap(0)),"Custom group phrase");
+        System.out.println("Custom phrases, shelf isolation and blank private card OK");
+    }
+
     public static void main(String[] args) throws IOException {
         Cards board = new Cards(Files.newInputStream(ASSETS.resolve("cards.tsv")));
         Set<Path> expected = new HashSet<>();
@@ -73,6 +94,7 @@ public class CardTest {
         check(board.tap(1)==null && "물 ".equals(board.tap(0)), "Two steps restored");
         System.out.println("One step: reversed order, repeated single card and restore OK");
         checkLongLists();
+        testCustom();
         System.out.println(expected.size() + " images OK, long lists OK");
     }
 }

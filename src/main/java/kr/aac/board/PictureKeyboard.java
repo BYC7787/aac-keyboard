@@ -46,10 +46,12 @@ public final class PictureKeyboard extends InputMethodService {
                 && TextUtils.equals(editor.getTextBeforeCursor(n+1,0),expected)
                 && TextUtils.equals(editor.getTextAfterCursor(1,0),"");
     }
-    private void write(InputConnection editor,String id,String word){
+    private void write(InputConnection editor,Cards.Card card,String word){
+        if(!card.ready())return;
+        String id=card.id;
         EditorInfo info=getCurrentInputEditorInfo();
         int type=info==null?0:info.inputType & (android.text.InputType.TYPE_MASK_CLASS|android.text.InputType.TYPE_MASK_VARIATION);
-        boolean eligible=options.getBoolean("autoSend",false) && !access.dwelling
+        boolean eligible=!card.personal && options.getBoolean("autoSend",false) && !access.dwelling
                 && operation()==EditorInfo.IME_ACTION_SEND && isInputViewShown()
                 && (type & android.text.InputType.TYPE_MASK_CLASS)==android.text.InputType.TYPE_CLASS_TEXT
                 && (type & 0xff0)!=android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -208,6 +210,11 @@ public final class PictureKeyboard extends InputMethodService {
     private SharedPreferences options;
     private final java.util.HashSet<Integer> held = new java.util.HashSet<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged = (p,k) -> {
+        if(Library.KEY.equals(k)){
+            cards=photos.readCards();
+            areaPage=wheelArea=page=0;
+            eraser.reset();
+        }
         if (scan!=null && isInputViewShown()) {
             scan.stop();
             home();
@@ -469,6 +476,7 @@ public final class PictureKeyboard extends InputMethodService {
         touch.cancel();
         access.reset();
         cards.deck=Deck.active(options) ? Deck.saved(cards,options) : null;
+        if (cards.deck!=null && cards.deck.isEmpty())cards.deck=null;
         if (cards.deck!=null) cards.area=null;
         boolean first = cards.area == null;
         boolean groups=first && cards.deck==null;
@@ -517,7 +525,7 @@ public final class PictureKeyboard extends InputMethodService {
         }
         int capacity=rows*columns;
         int count=cards.visible().size();
-        boolean paged=!focused && (slide || large) && count>capacity;
+        boolean paged=!focused && (slide || large || count>96) && count>capacity;
         int pages=(count+capacity-1)/capacity;
         if (!paged || page>=pages) page=0;
         int start=page*capacity;
@@ -597,6 +605,7 @@ public final class PictureKeyboard extends InputMethodService {
             key.setMaxLines(2);
             addKey(row,key,Math.round(height/ui.context.getResources().getDisplayMetrics().density),1);
             Cards.Card card = cards.visible().get(i);
+            key.setTag(card.personal);
             String word = card.label;
             key.setTextSize(large ? 16+sizeMode : compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
@@ -663,7 +672,7 @@ public final class PictureKeyboard extends InputMethodService {
             if (first) wheelArea=index;
             if (index<pins) {
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) write(editor,list.get(index).id,list.get(index).label+" ");
+                if (editor!=null) write(editor,list.get(index),list.get(index).phrase+" ");
                 refresh();
             } else choose(index-pins);
         });
@@ -684,11 +693,12 @@ public final class PictureKeyboard extends InputMethodService {
             }
             TextView key=ui.button("",INK,WHITE,()->{
                 InputConnection editor=getCurrentInputConnection();
-                if (editor!=null) write(editor,word.id,word.label+" ");
+                if (editor!=null) write(editor,word,word.phrase+" ");
                 cards.area=null;
                 page=0;
                 refresh();
             });
+            key.setTag(word.personal);
             key.setContentDescription("고정한 말, "+word.label+" 입력");
             key.setTextSize(14);
             key.setIncludeFontPadding(false);
@@ -760,10 +770,10 @@ public final class PictureKeyboard extends InputMethodService {
             if (cards.area==null) areaPage = page;
             page = 0;
         }
-        String id=cards.visible().get(index).id;
+        Cards.Card selected=cards.visible().get(index);
         String text = cards.tap(index);
         InputConnection editor = getCurrentInputConnection();
-        if (text != null && editor != null) write(editor,id,text);
+        if (text != null && editor != null) write(editor,selected,text);
         refresh();
     }
 
