@@ -260,11 +260,12 @@ public final class Setup extends Activity {
                 back.setTextSize(34);
                 nav.addView(back,dp(52),-2);
             }
-            nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
             if(next==EASY){
+                nav.setGravity(Gravity.CENTER_VERTICAL);
+                addProgress(nav);
                 TextView cancel=ui.button("취소",MUTED,WHITE,this::cancelEasy);
                 cancel.setMinWidth(dp(58));nav.addView(cancel);
-            }
+            }else nav.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
             if (tour && (next==INTRO || next==STEPS || next==MODE || next==STYLE || next==CONNECT)) nav.addView(ui.button("건너뛰기",MUTED,WHITE,this::done));
             page.addView(nav);
         }
@@ -521,6 +522,7 @@ public final class Setup extends Activity {
             if(method==1)easy.d.putInt("scanView",1);
             if(method==0)easy.d.putInt("dwell",ids.equals("14")?1000:0);
             easy.d.putInt("step",1);
+            easy.d.putBoolean("presetStart",true);
             show(EASY);
         });
         page.addView(box);space(12);
@@ -539,16 +541,36 @@ public final class Setup extends Activity {
         String summary=k.equals("release")?easy.value(k):k.equals("erase")?(easy.initial(k)==1?"카드 한 장씩":"한 글자씩"):(easy.initial(k)==1?"켜짐":"꺼짐");
         row(title,null,summary,false,()->{easy.d.clear();choice=k;show(EDIT_OPTION);});
     }
+    private void addProgress(LinearLayout nav){
+        // Presets start at the path question. Back to method restores the full route.
+        int offset=easy.d.getBoolean("presetStart")?1:0;
+        int current=easy.d.getInt("step")+1-offset;
+        int total=easy.route().size()-offset;
+        View track=new View(this){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas){
+                float radius=getHeight()/2f;
+                paint.setColor(TINT);
+                canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
+                paint.setColor(BLUE);
+                canvas.drawRoundRect(0,0,getWidth()*current/(float)total,getHeight(),radius,radius,paint);
+            }
+        };
+        track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nav.addView(track,new LinearLayout.LayoutParams(0,dp(5),1));
+        TextView count=ui.label(current+"/"+total+" 단계",14,BLUE);
+        count.setPadding(dp(12),0,dp(8),0);
+        count.setContentDescription("쉬운 설정, 전체 "+total+"단계 중 "+current+"단계"
+                +(current==total?", 마지막 확인":""));
+        count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        nav.addView(count);
+    }
+
     private void guided(boolean styleOnly){
         java.util.List<String> steps=easy.route();
         int i=easy.d.getInt("step");
         String key=screen==EDIT_OPTION?choice:styleOnly?"style":steps.get(i);
         boolean review=key.equals("review");
-        if(!styleOnly && !review && getResources().getConfiguration().screenHeightDp>=500
-                && !key.equals("style")){
-            page.addView(text("쉬운 설정   "+(i+1),15,BLUE,true));
-            space(8);
-        }
         heading(easy.title(key));
         int lesson=easy.lesson(key);
         if(lesson>=0){
@@ -1129,7 +1151,10 @@ public final class Setup extends Activity {
         if(screen==EASY){
             int i=easy.d.getInt("step");
             if(i==0)cancelEasy();
-            else {easy.d.putInt("step",i-1);show(EASY);}
+            else {
+                if(i==1)easy.d.remove("presetStart");
+                easy.d.putInt("step",i-1);show(EASY);
+            }
         }
         else if(tour && (screen==TRY || screen==CONNECT))done();
         else if(screen==STYLE){easy.d.clear();show(SETTINGS);}
