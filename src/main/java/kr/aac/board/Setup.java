@@ -97,7 +97,7 @@ public final class Setup extends Activity {
         if (!bold) t.setTypeface(Typeface.DEFAULT);
         t.setLineSpacing(dp(3),1);
         t.setLetterSpacing(-0.025f);
-        t.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        t.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
         return t;
     }
 

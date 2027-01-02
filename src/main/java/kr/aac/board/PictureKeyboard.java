@@ -462,6 +462,11 @@ public final class PictureKeyboard extends InputMethodService {
         boolean resume = scan.running();
         scan.reset();
         wheel=null;
+        // Return pins to their normal slot before deciding the next page's layout.
+        if(fixed.getParent()==commands){
+            commands.removeView(fixed);
+            board.addView(fixed,0,new LinearLayout.LayoutParams(-1,-2));
+        }
         board.removeView(commands);
         commands.removeAllViews();
         bar.removeAllViews();
@@ -484,11 +489,22 @@ public final class PictureKeyboard extends InputMethodService {
         boolean scanning = scan.enabled();
         boolean focused=InputMode.focused(options);
         if (!focused && cards.deck==null) showFixed(scanning);
-        if (scanning && fixed.getVisibility()==View.VISIBLE) {
-            int h=getResources().getConfiguration().screenHeightDp;
-            int limit=compact ? Math.max(60,h-270) : Math.max(222,h-424);
-            scroll.getLayoutParams().height=ui.dp(Math.min(panel,limit));
+        int room=getResources().getConfiguration().screenHeightDp;
+        boolean pins=fixed.getVisibility()==View.VISIBLE;
+        boolean split=scanning && edge()!=0 && (edge()==2)==options.getBoolean("topControls",false);
+        // Leave room for the host's heading and draft even with display zoom.
+        boolean tight=compact && (pins || split) && room<390;
+        int target=compact ? (tight?52:68) : room<650 ? 68 : 88;
+        boolean sharePins=compact && split && pins;
+        int available=panel;
+        if(compact && (pins || split)){
+            int bars=(scanning?target:48)+4+(split?target+4:0)+(pins && !sharePins?52:0);
+            available=Math.min(panel,Math.max(52,room-146-bars));
+        }else if(scanning && (pins || split)){
+            int bars=target+4+(split?target+4:0)+(edge()==0?60:52)+(pins?68:0);
+            available=Math.min(panel,Math.max(120,room-200-bars));
         }
+        scroll.getLayoutParams().height=ui.dp(available);
         int sizeMode=InputMode.size(options);
         boolean large=sizeMode>0;
         int columns=sizeMode==2 ? 2 : large ? 3 : compact ? 6 : 4;
@@ -499,9 +515,11 @@ public final class PictureKeyboard extends InputMethodService {
             rows=(cards.deck.size()+columns-1)/columns;
             large=true;
         }
+        boolean fewerRows=(pins || split) && !focused && rows>1 && available/rows<52;
+        if(fewerRows)rows=Math.max(1,available/52);
         int capacity=rows*columns;
         int count=cards.visible().size();
-        boolean paged=!focused && (slide || large || count>96) && count>capacity;
+        boolean paged=!focused && (slide || large || fewerRows || count>96) && count>capacity;
         int pages=(count+capacity-1)/capacity;
         if (!paged || page>=pages) page=0;
         int start=page*capacity;
@@ -516,19 +534,17 @@ public final class PictureKeyboard extends InputMethodService {
         }
         if (scanning) {
             primary.setVisibility(View.VISIBLE);
-            int target=compact ? 68 : getResources().getConfiguration().screenHeightDp<650 ? 68 : 88;
+
             TextView action=scan.button();
             other=scan.manual() ? ui.button("다음",INK,WHITE,scan::next) : scan.pauseButton();
             action.setTextSize(compact ? 20 : 24);
             other.setTextSize(compact ? 19 : 22);
             core(action,target);
-            if(edge()==0)addKey(bar,scan.manual()?delete:other,compact?68:56,1.45f);
-            if(commands.getParent()!=null){
-                int room=getResources().getConfiguration().screenHeightDp;
-                int overhead=compact?2*target+132:2*target+200;
-                if(fixed.getVisibility()==View.VISIBLE)overhead+=60;
-                int available=Math.max(compact?74:152,room-overhead);
-                scroll.getLayoutParams().height=Math.min(scroll.getLayoutParams().height,ui.dp(available));
+            if(edge()==0)addKey(bar,scan.manual()?delete:other,compact?target:56,1.45f);
+            if(sharePins){
+                // Keep each pin in the same scan group. Its strip shares the action row.
+                board.removeView(fixed);
+                commands.addView(fixed,0,new LinearLayout.LayoutParams(0,-2,3.5f));
             }
             if (!first) {
                 title.setText("뒤로");
@@ -554,7 +570,7 @@ public final class PictureKeyboard extends InputMethodService {
         }
         for (int i=0;i<bar.getChildCount();i++) {
             TextView item = (TextView)bar.getChildAt(i);
-            if (scanning && compact) item.getLayoutParams().height=ui.dp(68);
+            if (scanning && compact) item.getLayoutParams().height=ui.dp(target);
             if(!scanning && android.os.Build.VERSION.SDK_INT>=26){
                 item.setMaxLines(1);
                 item.setAutoSizeTextTypeUniformWithConfiguration(10,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -593,13 +609,13 @@ public final class PictureKeyboard extends InputMethodService {
             key.setTextSize(large ? 16+sizeMode : compact ? 14 : word.length() >= 4 ? 14 : 17);
             int width = (getResources().getConfiguration().screenWidthDp-10)/columns;
             float measured = key.getPaint().measureText(groups ? word+" ›" : word);
-            int available = ui.dp(width-10);
-            if (measured > available) {
+            int labelWidth = ui.dp(width-10);
+            if (measured > labelWidth) {
                 key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                        key.getTextSize()*available/measured);
+                        key.getTextSize()*labelWidth/measured);
             }
             int size = Math.min(ui.dp(Math.min(large ? 96+24*sizeMode : 78,width-12)),height - key.getLineHeight() - ui.dp(scanning && large ? 18 : 12));
-            boolean shortKey=compact && height<=ui.dp(52);
+            boolean shortKey=height<=ui.dp(56);
             key.setPadding(0,ui.dp(shortKey ? 1 : 5),0,ui.dp(shortKey ? 1 : scanning && large ? 5 : 2));
             if (!shortKey && cards.deck!=null && cards.deck.size()<=6) {
                 size=Math.min(ui.dp(Math.min(180,width-16)),height-key.getLineHeight()-ui.dp(26));
@@ -689,7 +705,10 @@ public final class PictureKeyboard extends InputMethodService {
             float measured=key.getPaint().measureText(word.label);
             if (measured>ui.dp(width-8)) key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
                     key.getTextSize()*ui.dp(width-8)/measured);
-            int iconSize=compact ? 32 : 35;
+            boolean shared=compact && scanning && edge()!=0 &&
+                    (edge()==2)==options.getBoolean("topControls",false);
+            if(shared)width=width*7/11;
+            int iconSize=shared?22:compact ? 32 : 35;
             if (scanning && !compact) iconSize=Math.min(iconSize,Math.max(20,52-Math.round(
                     key.getLineHeight()/getResources().getDisplayMetrics().density)));
             photos.show(key,word,photos.style(word),ui.dp(iconSize),word.label);

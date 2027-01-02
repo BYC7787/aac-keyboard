@@ -69,14 +69,39 @@ final class PhotoCrop extends View {
         lastX=e.getX();lastY=e.getY();
         return true;
     }
-    private String save()throws IOException{
+    private void save(AlertDialog dialog,Consumer<String> use){
+        Activity owner=(Activity)getContext();
+        Button confirm=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        if(!confirm.isEnabled())return;
+        confirm.setEnabled(false);
+        // Snapshot the exact crop while still on the UI thread.
         Bitmap b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         paintImage(new Canvas(b),512);
-        File f=new File(getContext().getCacheDir(),"aac-"+UUID.randomUUID()+".jpg");
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        if(!b.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
-        CardVault.writePhoto(f,out.toByteArray());
-        return f.getName();
+        File file=new File(owner.getCacheDir(),"aac-"+UUID.randomUUID()+".jpg");
+        new Thread(()->{
+            boolean saved=false;
+            try{
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                if(!b.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
+                CardVault.writePhoto(file,out.toByteArray());
+                saved=true;
+            }catch(IOException|RuntimeException ignored){
+                // Do not log image contents or paths.
+            }finally{b.recycle();}
+            boolean ok=saved;
+            owner.runOnUiThread(()->{
+                if(owner.isDestroyed() || owner.isFinishing() || !dialog.isShowing()){
+                    new android.util.AtomicFile(file).delete();
+                    return;
+                }
+                dialog.dismiss();
+                if(ok)use.accept(file.getName());
+                else{
+                    new android.util.AtomicFile(file).delete();
+                    Toast.makeText(owner,"사진을 안전하게 저장할 수 없어요. 저장 공간을 확인하고 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
+                }
+            });
+        },"AAC-save-photo").start();
     }
     void open(Ui ui,Consumer<String> use){
         LinearLayout col=ui.column();col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -98,9 +123,8 @@ final class PhotoCrop extends View {
         }
         col.addView(row,-1,-2);
         ScrollView scroll=new ScrollView(getContext());scroll.addView(col);
-        new AlertDialog.Builder(getContext()).setTitle("사진을 밀어서 맞춰요").setView(scroll)
-            .setNegativeButton("취소",null).setPositiveButton("이 사진 쓰기",(d,i)->{
-                try{use.accept(save());}catch(IOException ex){Toast.makeText(getContext(),"사진을 안전하게 저장할 수 없어요. 저장 공간을 확인하고 다시 시도해 주세요.",Toast.LENGTH_LONG).show();}
-            }).show();
+        AlertDialog dialog=new AlertDialog.Builder(getContext()).setTitle("사진을 밀어서 맞춰요").setView(scroll)
+            .setNegativeButton("취소",null).setPositiveButton("이 사진 쓰기",null).show();
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->save(dialog,use));
     }
 }

@@ -128,6 +128,26 @@ final class CardWheel extends LinearLayout {
             t.animate().translationX(0).scaleX(1).scaleY(1).setDuration(100).start();
     }
 
+    private boolean narrowStrip(){return compact && height<ui.dp(86);}
+
+    // In the shortest split layout the picture and enlarged label no longer stack.
+    private void beside(TextView tile,String label,String emoji,int width,int size){
+        android.graphics.drawable.Drawable icon=tile.getCompoundDrawables()[1];
+        tile.setCompoundDrawables(null,null,null,null);
+        tile.setPadding(0,0,0,0);
+        tile.setMaxLines(1);
+        android.text.SpannableString line=new android.text.SpannableString(
+                (icon==null?emoji:" ")+"  "+label);
+        if(icon!=null)line.setSpan(new android.text.style.ImageSpan(icon,
+                Build.VERSION.SDK_INT>=29 ? android.text.style.ImageSpan.ALIGN_CENTER :
+                        android.text.style.ImageSpan.ALIGN_BOTTOM),0,1,0);
+        float measured=tile.getPaint().measureText(line.toString());
+        int available=width-ui.dp(20)-(icon==null?0:size);
+        if(measured>available && available>0)tile.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                tile.getTextSize()*available/measured);
+        tile.setText(line);
+    }
+
     private TextView action;
     void action(TextView key){
         action=key;
@@ -148,8 +168,10 @@ final class CardWheel extends LinearLayout {
         tile.setContentDescription(name);
         Visuals.Symbol icon=new Visuals.Symbol(name,FOREST);
         int size=Math.max(ui.dp(20),Math.min(ui.dp(82),height-tile.getLineHeight()-ui.dp(compact?18:62)));
+        if(narrowStrip())size=ui.dp(28);
         icon.setBounds(0,0,size,size);
         tile.setCompoundDrawables(null,icon,null,null);
+        if(narrowStrip())beside(tile,name,"",getWidth()/2,size);
         status.setText("키보드 기능");
     }
     void show(int next) {
@@ -194,7 +216,9 @@ final class CardWheel extends LinearLayout {
             size=Math.max(ui.dp(20),size);
             int pad=Math.max(0,(h-size-tile.getLineHeight()-ui.dp(4))/2);
             tile.setPadding(0,pad,0,pad);
+            if(narrowStrip())size=ui.dp(main?32:24);
             photos.show(tile,card,photos.style(card),size,name);
+            if(narrowStrip())beside(tile,name,card.emoji,w,size);
             tile.setContentDescription(main ? group+", "+card.label+
                     (area==null && index>=pins ? " 열기" : " 입력")+", "+(position+1)+"/"+count() :
                     (i==0 ? "이전 " : "다음 ")+card.label+" 보기");
