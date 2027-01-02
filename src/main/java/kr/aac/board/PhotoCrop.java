@@ -73,9 +73,9 @@ final class PhotoCrop extends View {
         Bitmap b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         paintImage(new Canvas(b),512);
         File f=new File(getContext().getCacheDir(),"aac-"+UUID.randomUUID()+".jpg");
-        try(OutputStream out=new FileOutputStream(f)){
-            if(!b.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
-        }catch(IOException e){f.delete();throw e;}
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        if(!b.compress(Bitmap.CompressFormat.JPEG,92,out))throw new IOException();
+        CardVault.writePhoto(f,out.toByteArray());
         return f.getName();
     }
     void open(Ui ui,Consumer<String> use){
@@ -100,7 +100,7 @@ final class PhotoCrop extends View {
         ScrollView scroll=new ScrollView(getContext());scroll.addView(col);
         new AlertDialog.Builder(getContext()).setTitle("사진을 밀어서 맞춰요").setView(scroll)
             .setNegativeButton("취소",null).setPositiveButton("이 사진 쓰기",(d,i)->{
-                try{use.accept(save());}catch(IOException ex){Toast.makeText(getContext(),"사진을 저장할 공간을 확인해 주세요.",Toast.LENGTH_LONG).show();}
+                try{use.accept(save());}catch(IOException ex){Toast.makeText(getContext(),"사진을 안전하게 저장할 수 없어요. 저장 공간을 확인하고 다시 시도해 주세요.",Toast.LENGTH_LONG).show();}
             }).show();
     }
 }

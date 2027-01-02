@@ -1,6 +1,7 @@
 package kr.aac.board;
 
 import android.content.SharedPreferences;
+import java.io.IOException;
 import org.json.*;
 import java.util.*;
 
@@ -19,7 +20,8 @@ final class Library {
         String raw=prefs.getString(KEY,null);
         if(raw==null)return result;
         try{
-            JSONArray rows=new JSONArray(raw);
+            boolean migrating=CardVault.legacy(raw);
+            JSONArray rows=new JSONArray(migrating?raw:CardVault.open(raw));
             Set<String> ids=new HashSet<>();
             ArrayList<Cards.Card> areas=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
@@ -42,10 +44,17 @@ final class Library {
                 for(Cards.Card c:a.children)if(!ids.contains(c.id))throw new JSONException("Missing word");
             }
             if(areas.isEmpty())throw new JSONException("Empty catalog");
+            if(migrating){
+                String encrypted=CardVault.seal(raw);
+                photos.migratePhotos();
+                if(!prefs.edit().putString(KEY,encrypted).commit())throw new IOException();
+            }
             result.areas.clear();
             result.areas.addAll(areas);
-        }catch(JSONException bad){
-            if(edit)throw new IllegalStateException(bad);
+        }catch(JSONException | IOException bad){
+            // Never let the editor replace inaccessible cards with the default collection.
+            if(edit)throw new IllegalStateException("Card data unavailable");
+            photos.unavailable();
         }
         return result;
     }

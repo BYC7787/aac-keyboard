@@ -70,6 +70,14 @@ public final class LibraryEditor extends Activity {
         p.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(v,p);
     }
     private TextView button(String s,Runnable r){return ui.button(s,BLUE,TINT,r);}
+    private TextView smallNote(String text){
+        TextView hint=ui.label(text,14,MUTED);
+        hint.setTypeface(Typeface.DEFAULT);
+        hint.setPadding(dp(4),dp(8),dp(4),dp(8));
+        hint.setLineSpacing(dp(2),1);
+        page.addView(hint);
+        return hint;
+    }
     private void note(String s){
         TextView t=ui.label(s,15,MUTED);t.setTypeface(Typeface.DEFAULT);
         t.setPadding(dp(4),dp(9),0,dp(10));page.addView(t);
@@ -198,7 +206,9 @@ public final class LibraryEditor extends Activity {
     private boolean shelf(){return d.group==d.all.bank;}
     private void templates(){
         start("개인화 카드",null,null);
-        note("필요한 내용만 채워요. 보관한 뒤 분류에 옮겨야 키보드에 나와요.");
+        smallNote("꼭 필요한 경우에만 사용해 주세요.\n"
+                +"개인정보 유출 방지는 보장할 수 없으며, 직접 공유해 생긴 유출은 본인 책임입니다.\n"
+                +"이 카드를 사용하면 위 내용에 동의한 것으로 간주합니다.");
         List<Cards.Card> items=new ArrayList<>(d.all.bank.children);
         for(Cards.Card g:d.all.areas)for(Cards.Card c:g.children)if(c.personal)items.add(c);
         LinearLayout line=null;
@@ -214,7 +224,7 @@ public final class LibraryEditor extends Activity {
             personalTile(line,-1,c);
         }
         page.addView(button("＋ 다른 개인화 카드",()->newPersonal(-1)));
-        note("카드 이름은 짧게, 실제 정보는 입력할 내용에만 적어 주세요.");
+        note("카드를 보관한 뒤 분류에 옮겨야 키보드에 나와요.");
         if(d.dirty)footer("변경 내용 적용하기",this::applyAll);
     }
     private void newPersonal(int i){
@@ -323,7 +333,14 @@ public final class LibraryEditor extends Activity {
             phrase=field(d.form.personal?"비워 두면 키보드에 나오지 않아요":"예) 물 주세요",
                     !d.form.personal && d.form.phrase.equals(d.form.label)?"":d.form.phrase);
             if(d.form.personal){
-                note("카드를 누르면 사용 중인 앱이 내용을 볼 수 있어요. 자동 보내기와 음성 미리듣기는 하지 않아요.");
+                TextView hint=smallNote("이 카드의 내용은 다른 친구들에게 보이지 않도록 주의하세요.");
+                // Keep the note with its input when the keyboard reduces the visible area.
+                EditText input=phrase;
+                ScrollView host=scroll;
+                host.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                    if(input.hasFocus() && b-t<ob-ot && hint.getBottom()-input.getTop()<=b-t)
+                        hint.post(()->hint.requestRectangleOnScreen(new Rect(0,0,hint.getWidth(),hint.getHeight()),true));
+                });
                 phrase.setSingleLine(false);phrase.setMaxLines(4);
                 phrase.setHorizontallyScrolling(false);
             }else if(fresh){
@@ -537,7 +554,10 @@ public final class LibraryEditor extends Activity {
                 tell("사진을 다시 선택하거나 저장 공간을 확인해 주세요.");return;
             }
         }
-        SharedPreferences.Editor changes=prefs.edit().putString(Library.KEY,Library.encode(d.all))
+        final String encrypted;
+        try{encrypted=CardVault.seal(Library.encode(d.all));}
+        catch(IOException e){tell("카드를 안전하게 저장할 수 없어요. 잠시 후 다시 시도해 주세요.");return;}
+        SharedPreferences.Editor changes=prefs.edit().putString(Library.KEY,encrypted)
             .putString("deck",TextUtils.join(",",d.deck));
         d.unpinned.addAll(d.removed);
         for(int i=0;i<Shortcuts.SIZE;i++)if(d.unpinned.contains(prefs.getString("fixed_"+i,"")))changes.remove("fixed_"+i);

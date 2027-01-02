@@ -24,6 +24,16 @@ final class Photos {
         return Library.read(this,context.getSharedPreferences("input_mode",0),false);
     }
 
+    void migratePhotos() throws IOException {
+        CardVault.migratePhotos(context.getNoBackupFilesDir());
+        CardVault.migratePhotos(context.getCacheDir());
+    }
+
+    void unavailable(){
+        android.widget.Toast.makeText(context,"저장한 카드를 열 수 없어 기본 그림만 표시해요. 앱을 삭제하지 말고 다시 열어 주세요.",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
     Cards originals() {
         try {
             return new Cards(context.getAssets().open("cards.tsv"));
@@ -79,7 +89,10 @@ final class Photos {
                 opts.inSampleSize=2;
                 File source=new File(context.getNoBackupFilesDir(),card.photo);
                 if(!source.isFile())source=new File(context.getCacheDir(),card.photo);
-                own=BitmapFactory.decodeFile(source.getPath(),opts);
+                try {
+                    byte[] jpeg=CardVault.photo(source);
+                    own=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);
+                } catch(IOException e){return null;}
                 if(own!=null)cache.put(card.photo,own);
             }
             if(own!=null)return own;
