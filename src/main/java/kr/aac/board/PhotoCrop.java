@@ -92,7 +92,7 @@ final class PhotoCrop extends View {
         LinearLayout row=new LinearLayout(getContext());
         for(int i=0;i<2;i++){
             boolean full=i==0;
-            row.addView(ui.button(full?"전체 보기":"꽉 채우기",BLUE,TINT,()->{
+            row.addView(ui.button(full?"전체 보기":"꽉 채우기",FOREST,TINT,()->{
                 fit=full;x=y=0;bar.setProgress(0);invalidate();
             }),new LinearLayout.LayoutParams(0,-2,1));
         }

@@ -149,14 +149,14 @@ public final class Setup extends Activity {
             line.addView(new Space(this),dp(14),1);
         }
         LinearLayout copy=ui.column();
-        copy.addView(text(title,18,selected ? BLUE : INK,true));
+        copy.addView(text(title,18,selected ? FOREST : INK,true));
         if (detail!=null) {
             ui.gap(copy,4);
             copy.addView(text(detail,14,MUTED,false));
         }
         line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
         TextView end=text(value==null ? (selected ? "✓" : "") : value+"  ›",
-                value==null ? 24 : 16,selected ? BLUE : MUTED,selected);
+                value==null ? 24 : 16,selected ? FOREST : MUTED,selected);
         end.setPadding(dp(8),0,0,0);
         line.addView(end);
         line.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -184,7 +184,7 @@ public final class Setup extends Activity {
     private void openDeck(int parent) { deckParent=parent; show(DECK); }
     private void openDetails(int parent) {detailParent=parent;show(DETAIL);}
     private void playLink() {
-        TextView link=ui.button("사용법 보기  ›",BLUE,WHITE,()->show(DEMOS));
+        TextView link=ui.button("사용법 보기  ›",FOREST,WHITE,()->show(DEMOS));
         link.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         page.addView(link);
     }
@@ -192,7 +192,7 @@ public final class Setup extends Activity {
     private void button(String label,Runnable action) {
         if (screen!=HOME) page.addView(new Space(this),new LinearLayout.LayoutParams(-1,0,1));
         space(22);
-        TextView b=ui.button(label,WHITE,BLUE,action);
+        TextView b=ui.button(label,WHITE,FOREST,action);
         b.setMinHeight(dp(56));
         b.setTextSize(17);
         page.addView(b,-1,-2);
@@ -299,8 +299,8 @@ public final class Setup extends Activity {
             case SETTINGS:
                 heading("키보드 상세 설정");
                 section("입력");
-                row("그림 고르기",null,Deck.active(mode.prefs) ? "한 단계" : "두 단계",false,()->show(STEPS));
-                row("입력 방식",null,InputMode.NAMES[mode.current()],false,()->show(MODE));
+                row("그림 고르기",mode.current()==1 && !Deck.active(mode.prefs)?SelectionTerms.GROUP:null,Deck.active(mode.prefs) ? "한 단계" : "두 단계",false,()->show(STEPS));
+                row("입력 방식",SelectionTerms.method(easy.initial("method")),InputMode.NAMES[mode.current()],false,()->show(MODE));
                 row(new String[]{"터치 조절","스캔 설정","미는 거리"}[mode.current()],null,
                         mode.current()==2 ? detail() : InputMode.focused(mode.prefs) ? "한 장씩" : "격자",false,()->openDetails(SETTINGS));
                 if(mode.current()==1 && !mode.prefs.getBoolean("manual",false))speedRow();
@@ -329,11 +329,11 @@ public final class Setup extends Activity {
             case ADVANCED:
                 heading(mode.current()==0 ? "마우스와 방향키" : "스위치 연결");
                 if (mode.current()==0) {
-                    duration("머무르면 선택",null,"dwell");
+                    duration("머무르면 선택",SelectionTerms.TIME,"dwell");
                     row("방향키로 고르기",null,"예시 보기",false,()->explain(11));
 
                 } else {
-                    toggle("스위치 두 개","다음과 선택을 각각 눌러요. 지우기와 보내기도 스캔할 수 있어요.","manual");
+                    toggle("스위치 두 개",SelectionTerms.explain("다음과 선택을 각각 눌러요. 지우기와 보내기도 스캔할 수 있어요.",SelectionTerms.STEP),"manual");
                     if (mode.prefs.getBoolean("manual",false)) {keyOption(true);keyOption(false);}
 
                 }
@@ -349,11 +349,14 @@ public final class Setup extends Activity {
                 heading("어떻게 입력할래요?");
                 for (int i=0;i<3;i++) {
                     int j=i;
-                    row(InputMode.NAMES[i],InputMode.INFO[i],null,mode.current()==i,()->{
+                    boolean step=mode.prefs.getBoolean("manual",false);
+                    String term=i==1?SelectionTerms.INDIRECT:SelectionTerms.method(i==0?0:3);
+                    String info=i==1 && step?"다음으로 옮기고 선택을 눌러요.":InputMode.INFO[i];
+                    row(InputMode.NAMES[i],SelectionTerms.explain(info,term),null,mode.current()==i,()->{
                         mode.set(j);
                         show(MODE);
                     });
-                    assist(new int[]{13,12,15}[i]);
+                    assist(new int[]{13,step?2:12,15}[i]);
                 }
                 button(tour ? "다음" : "확인",()->show(tour ? STYLE : SETTINGS));
                 break;
@@ -399,9 +402,9 @@ public final class Setup extends Activity {
                     heading("스캔 설정");
                     boolean manual=mode.prefs.getBoolean("manual",false);
 
-                    if (!InputMode.focused(mode.prefs)) toggle("줄부터 고르기",null,"rows");
+                    if (!InputMode.focused(mode.prefs)) toggle("줄부터 고르기",SelectionTerms.MATRIX,"rows");
                     toggle("한국어 미리듣기",null,"speak");
-                    row("스위치 연결",null,manual?"두 개":"한 개",false,()->show(ADVANCED));
+                    row("스위치 연결",manual?SelectionTerms.STEP:SelectionTerms.AUTO,manual?"두 개":"한 개",false,()->show(ADVANCED));
                     section("화면");
                     sizeOption();
                     row("스캔 선택 버튼 위치",null,mode.prefs.getBoolean("topControls",false) ? "위쪽" : "아래쪽",false,()->chooseSetting("topControls"));
@@ -410,7 +413,7 @@ public final class Setup extends Activity {
                 }
                 heading("얼마나 밀까요?");
                 exampleLink(22);
-                note("그림 쪽으로 밀고 떼면 골라요. 오른쪽 → 은 다음 쪽이에요.");
+                note(SelectionTerms.explain("그림 쪽으로 밀고 떼면 골라요. 오른쪽 → 은 다음 쪽이에요.",SelectionTerms.RELEASE));
                 String[] labels={"보통 거리","짧게 밀기"};
                 for (int i=0;i<labels.length;i++) {
                     int j=i;
@@ -455,7 +458,7 @@ public final class Setup extends Activity {
                 break;
             default:
                 heading("그림키보드");
-                TextView easyStart=ui.button("쉬운 설정으로 시작하기",WHITE,BLUE,this::beginEasy);
+                TextView easyStart=ui.button("쉬운 설정으로 시작하기",WHITE,FOREST,this::beginEasy);
                 easyStart.setMinHeight(dp(64));easyStart.setTextSize(19);
                 page.addView(easyStart,-1,-2);
                 space(12);
@@ -483,7 +486,7 @@ public final class Setup extends Activity {
         box.setMinimumHeight(dp(76));
         ui.surface(box,MIST);
         ImageView symbol=new ImageView(this);
-        symbol.setImageDrawable(new Visuals.Symbol(icon,BLUE));
+        symbol.setImageDrawable(new Visuals.Symbol(icon,FOREST));
         box.addView(symbol,dp(26),dp(26));
         box.addView(new Space(this),dp(16),1);
         LinearLayout labels=ui.column();
@@ -497,6 +500,7 @@ public final class Setup extends Activity {
         page.addView(box,-1,-2);space(12);
     }
     private void preset(String title,String info,int method,int path,String ids){
+        info=SelectionTerms.explain(info,ids.equals("14")?SelectionTerms.TIME:SelectionTerms.method(method));
         LinearLayout box=ui.column();
         ui.surface(box,MIST);
         box.setPadding(dp(16),dp(12),dp(16),dp(12));
@@ -552,13 +556,13 @@ public final class Setup extends Activity {
                 float radius=getHeight()/2f;
                 paint.setColor(TINT);
                 canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
-                paint.setColor(BLUE);
+                paint.setColor(FOREST);
                 canvas.drawRoundRect(0,0,getWidth()*current/(float)total,getHeight(),radius,radius,paint);
             }
         };
         track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         nav.addView(track,new LinearLayout.LayoutParams(0,dp(5),1));
-        TextView count=ui.label(current+"/"+total+" 단계",14,BLUE);
+        TextView count=ui.label(current+"/"+total+" 단계",14,FOREST);
         count.setPadding(dp(12),0,dp(8),0);
         count.setContentDescription("쉬운 설정, 전체 "+total+"단계 중 "+current+"단계"
                 +(current==total?", 마지막 확인":""));
@@ -575,7 +579,7 @@ public final class Setup extends Activity {
         int lesson=easy.lesson(key);
         if(lesson>=0){
             String demo=key.equals("method") ? Easy.METHODS[easy.get(key)] : Examples.title(lesson);
-            TextView link=ui.button("▷  "+demo+" 예시 보기",BLUE,TINT,()->explain(lesson,easy.value(key)));
+            TextView link=ui.button("▷  "+demo+" 예시 보기",FOREST,TINT,()->explain(lesson,easy.value(key)));
             link.setTag("demo"+lesson);page.addView(link);
             space(16);
         }
@@ -607,7 +611,7 @@ public final class Setup extends Activity {
             actions.addView(skip,new LinearLayout.LayoutParams(0,-2,1));
             actions.addView(new Space(this),dp(10),1);
         }
-        TextView next=ui.button(styleOnly?"확인":review?"적용하기":"다음",WHITE,BLUE,()->{
+        TextView next=ui.button(styleOnly?"확인":review?"적용하기":"다음",WHITE,FOREST,()->{
             if(screen==EDIT_OPTION){
                 easy.apply();
                 easy.d.clear();
@@ -646,7 +650,7 @@ public final class Setup extends Activity {
         ui.surface(box,MIST);
         box.setPadding(dp(18),dp(14),dp(18),dp(14));
         String label=single?"그림을 바로 골라요":"종류부터 골라요";
-        String sub=single?Easy.DIRECT:Easy.GROUP;
+        String sub=single?Easy.DIRECT:SelectionTerms.explain(Easy.GROUP,mode.current()==1?SelectionTerms.GROUP:"");
         box.addView(text(label,20,INK,true));
         box.addView(text(sub,15,MUTED,false));
         ui.gap(box,12);
@@ -655,7 +659,7 @@ public final class Setup extends Activity {
         Cards.Card water=sampleCard();
         for (int i=0;i<2;i++) {
             if (i==0 && single) continue;
-            if (i==1 && !single) line.addView(text("   →   ",18,BLUE,true));
+            if (i==1 && !single) line.addView(text("   →   ",18,FOREST,true));
             Cards.Card c=i==0?samples.areas.get(1):water;
             TextView t=text("",14,INK,true);
             t.setGravity(Gravity.CENTER);
@@ -735,7 +739,7 @@ public final class Setup extends Activity {
         }
         samples.setContentDescription("노란 테두리로 보는 스캔 속도 예시");
         page.addView(samples,-1,-2);
-        TextView control=ui.button("미리보기 멈춤",BLUE,WHITE,()->{});
+        TextView control=ui.button("미리보기 멈춤",FOREST,WHITE,()->{});
         control.setOnClickListener(v->{
             if (control.isSelected()) {
                 control.setSelected(false);
@@ -753,14 +757,14 @@ public final class Setup extends Activity {
         }
         page.addView(control,-1,-2);
         space(26);
-        TextView value=text("",32,BLUE,true);
+        TextView value=text("",32,FOREST,true);
         value.setGravity(Gravity.CENTER);
         value.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         page.addView(value,-1,-2);
         space(16);
         LinearLayout keys=new LinearLayout(this);
-        TextView faster=ui.button("−  더 빠르게",BLUE,TINT,()->{});
-        TextView slower=ui.button("＋  더 천천히",BLUE,TINT,()->{});
+        TextView faster=ui.button("−  더 빠르게",FOREST,TINT,()->{});
+        TextView slower=ui.button("＋  더 천천히",FOREST,TINT,()->{});
         keys.addView(faster,new LinearLayout.LayoutParams(0,dp(64),1));
         keys.addView(new Space(this),dp(10),1);
         keys.addView(slower,new LinearLayout.LayoutParams(0,dp(64),1));
@@ -853,7 +857,7 @@ public final class Setup extends Activity {
             boolean selected=draftEdge==n;
             ui.surface(panel,selected?TINT:MIST);
             panel.setPadding(dp(15),dp(10),dp(15),dp(12));
-            panel.addView(text(EDGES[n]+(selected?"  ✓":""),17,selected?BLUE:INK,true));
+            panel.addView(text(EDGES[n]+(selected?"  ✓":""),17,selected?FOREST:INK,true));
             ui.gap(panel,6);
             LinearLayout pictures=new LinearLayout(this);
             for(Cards.Card card:Deck.words(samples,"14,52,15")){
@@ -863,7 +867,7 @@ public final class Setup extends Activity {
             }
             LinearLayout actions=new LinearLayout(this);
             for(String label:new String[]{"지우기","보내기"}){
-                TextView t=text(label,15,BLUE,true);t.setGravity(Gravity.CENTER);
+                TextView t=text(label,15,FOREST,true);t.setGravity(Gravity.CENTER);
                 ui.surface(t,WHITE);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
                 t.setMinHeight(dp(36));lp.setMargins(dp(3),0,dp(3),0);actions.addView(t,lp);
@@ -908,7 +912,7 @@ public final class Setup extends Activity {
         LinearLayout pair=new LinearLayout(this);
         pair.setGravity(Gravity.CENTER_VERTICAL);
         pair.addView(option,new LinearLayout.LayoutParams(0,-2,1));
-        TextView link=ui.button("예시",BLUE,WHITE,()->explain(topic));
+        TextView link=ui.button("예시",FOREST,WHITE,()->explain(topic));
         link.setTextSize(15);
         link.setContentDescription(Examples.title(topic)+" 예시 보기");
         link.setTag("demo"+topic);
@@ -916,7 +920,7 @@ public final class Setup extends Activity {
         page.addView(pair);
     }
     private void exampleLink(int topic){
-        TextView link=ui.button("▷  예시 보기",BLUE,TINT,()->explain(topic));
+        TextView link=ui.button("▷  예시 보기",FOREST,TINT,()->explain(topic));
         link.setTag("demo"+topic);
         page.addView(link);
         space(12);
@@ -978,9 +982,9 @@ public final class Setup extends Activity {
         if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         words.addView(title);
         ui.gap(words,6);
-        words.addView(text(Examples.note(id),15,MUTED,false));
+        words.addView(text(SelectionTerms.explain(Examples.note(id),SelectionTerms.example(id)),15,MUTED,false));
         if(!value.isEmpty()){
-            ui.gap(words,8);words.addView(text("현재 선택  "+value,14,BLUE,true));
+            ui.gap(words,8);words.addView(text("현재 선택  "+value,14,FOREST,true));
         }
         ui.gap(words,16);
         Examples scene=new Examples(ui,photos,samples,id);
@@ -993,7 +997,7 @@ public final class Setup extends Activity {
         LinearLayout buttons=new LinearLayout(this);
         buttons.addView(scene.playButton(),new LinearLayout.LayoutParams(0,-2,1.25f));
         buttons.addView(new Space(this),dp(8),1);
-        buttons.addView(ui.button("닫기",WHITE,BLUE,modal::dismiss),new LinearLayout.LayoutParams(0,-2,1));
+        buttons.addView(ui.button("닫기",WHITE,FOREST,modal::dismiss),new LinearLayout.LayoutParams(0,-2,1));
         words.addView(buttons);
         viewport.addView(content);
         modal.setContentView(viewport);
@@ -1027,7 +1031,7 @@ public final class Setup extends Activity {
     }
 
     private void practiceBlock(ScrollView scroll,TextView easyStart) {
-        TextView open=ui.button("AAC 키보드 테스트하기",BLUE,TINT,()->{
+        TextView open=ui.button("AAC 키보드 테스트하기",FOREST,TINT,()->{
             if(!active){show(CONNECT);return;}
             practice.setVisibility(View.VISIBLE);
             practice.requestFocus();

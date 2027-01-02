@@ -82,7 +82,7 @@ final class Deck {
         l.addView(v,p);
     }
     private TextView button(String name,Runnable click) {
-        TextView b=ui.button(name,BLUE,WHITE,click);
+        TextView b=ui.button(name,FOREST,WHITE,click);
         b.setTextSize(15);
         return b;
     }
@@ -159,7 +159,7 @@ final class Deck {
                 add(row,tile,1);
             }
         }
-        apply=ui.button("",WHITE,BLUE,()->{
+        apply=ui.button("",WHITE,FOREST,()->{
             if (list.isEmpty()) return;
             if(!staging){
                 Bundle stateToSave=new Bundle();
@@ -187,7 +187,7 @@ final class Deck {
         if (style==null) style=photos.base();
         String label=(!inDeck && index>=0 ? "✓ " : "")+c.label;
         t.setTextSize(13);
-        t.setTextColor(index>=0 ? BLUE : INK);
+        t.setTextColor(index>=0 ? FOREST : INK);
         t.setPadding(0,dp(6),0,dp(6));
         t.setCompoundDrawablePadding(dp(4));
         photos.show(t,c,style,dp(inDeck?42:46),label);
@@ -199,7 +199,7 @@ final class Deck {
         if (inDeck && current==index) {
             android.graphics.drawable.GradientDrawable outline=new android.graphics.drawable.GradientDrawable();
             outline.setCornerRadius(dp(12));
-            outline.setStroke(dp(3),BLUE);
+            outline.setStroke(dp(3),FOREST);
             t.setForeground(outline);
         }
     }

@@ -78,7 +78,7 @@ public final class LibraryEditor extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
         p.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(v,p);
     }
-    private TextView button(String s,Runnable r){return ui.button(s,BLUE,TINT,r);}
+    private TextView button(String s,Runnable r){return ui.button(s,FOREST,TINT,r);}
     private TextView smallNote(String text){
         TextView hint=ui.label(text,14,MUTED);
         hint.setTypeface(Typeface.DEFAULT);
@@ -108,7 +108,7 @@ public final class LibraryEditor extends Activity {
         TextView t=ui.label(title,21,INK);t.setMaxLines(1);t.setEllipsize(TextUtils.TruncateAt.END);
         add(header,t);
         if(action!=null){
-            TextView control=ui.button(action,BLUE,WHITE,go);
+            TextView control=ui.button(action,FOREST,WHITE,go);
             if("🗑".equals(action)){
                 control.setContentDescription((d.groupForm?"분류":"카드")+" 삭제");
                 control.setTextSize(23);control.setTextColor(INK);
@@ -122,7 +122,7 @@ public final class LibraryEditor extends Activity {
         setContentView(root);
     }
     private void footer(String text,Runnable r){
-        TextView b=ui.button(text,WHITE,BLUE,r);
+        TextView b=ui.button(text,WHITE,FOREST,r);
         b.setMinHeight(dp(54));b.setTextSize(18);root.addView(b,-1,-2);
     }
     private List<Cards.Card> list(){return d.group==null?d.all.areas:d.group.children;}
@@ -222,7 +222,7 @@ public final class LibraryEditor extends Activity {
                 LinearLayout tile=ui.column(),arrows=row();
                 tile.addView(t,-1,-2);
                 for(int step:new int[]{-1,1}){
-                    TextView arrow=ui.button(step<0?"‹":"›",BLUE,WHITE,()->{
+                    TextView arrow=ui.button(step<0?"‹":"›",FOREST,WHITE,()->{
                         d.offset=scroll.getScrollY();move(c,step);
                     });
                     arrow.setTextSize(24);
@@ -254,7 +254,7 @@ public final class LibraryEditor extends Activity {
         t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         t.setMinHeight(dp(86));t.setTextSize(18);t.setPadding(dp(18),dp(14),dp(14),dp(14));
         t.setCompoundDrawablePadding(dp(16));
-        TextView symbol=ui.label(icon,27,BLUE);
+        TextView symbol=ui.label(icon,27,FOREST);
         symbol.setGravity(Gravity.CENTER);
         int size=dp(48);
         Bitmap bitmap=Bitmap.createBitmap(getResources().getDisplayMetrics(),size,size,Bitmap.Config.ARGB_8888);
@@ -281,7 +281,7 @@ public final class LibraryEditor extends Activity {
         agreed.setText("위 내용을 확인했습니다");agreed.setTextColor(INK);
         agreed.setTextSize(17);agreed.setMinHeight(dp(60));agreed.setSaveEnabled(false);
         page.addView(agreed,-1,-2);
-        TextView next=ui.button("다음",WHITE,BLUE,()->{
+        TextView next=ui.button("다음",WHITE,FOREST,()->{
             if(!agreed.isChecked())return;
             prefs.edit().putBoolean(PRIVACY,true).apply();
             begin(null,false);

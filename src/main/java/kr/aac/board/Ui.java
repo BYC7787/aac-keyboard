@@ -8,8 +8,8 @@ import android.view.*;
 import android.widget.*;
 
 final class Ui {
-    static final int INK = 0xff191f28, BLUE = 0xff1664d9, WHITE = 0xffffffff;
-    static final int MIST = 0xfff2f4f7, TINT = 0xffe9f2ff, MUTED = 0xff536276;
+    static final int INK = 0xff191f28, FOREST = 0xff245940, WHITE = 0xffffffff;
+    static final int MIST = 0xfff2f6f3, TINT = 0xffdcece1, MUTED = 0xff536276;
     final Context context;
 
     void gap(LinearLayout parent, int height) {
@@ -39,8 +39,13 @@ final class Ui {
     void surface(View v, int color) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(15));
-        bg.setColor(color);
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x352776ff), bg, null));
+        if(color==FOREST || color==TINT){
+            bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+            bg.setColors(color==FOREST
+                    ? new int[]{0xff3c7956,0xff417d60}
+                    : new int[]{0xffb8d8bc,TINT});
+        }else bg.setColor(color);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x29245940), bg, null));
     }
 
     TextView button(String text, int color, int fill, Runnable action) {

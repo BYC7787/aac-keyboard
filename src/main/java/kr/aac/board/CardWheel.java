@@ -146,7 +146,7 @@ final class CardWheel extends LinearLayout {
         tile.setTextSize(compact?17:23);
         tile.setText(name);
         tile.setContentDescription(name);
-        Visuals.Symbol icon=new Visuals.Symbol(name,BLUE);
+        Visuals.Symbol icon=new Visuals.Symbol(name,FOREST);
         int size=Math.max(ui.dp(20),Math.min(ui.dp(82),height-tile.getLineHeight()-ui.dp(compact?18:62)));
         icon.setBounds(0,0,size,size);
         tile.setCompoundDrawables(null,icon,null,null);

@@ -27,7 +27,7 @@ final class TouchAccess implements View.OnTouchListener {
     }
 
     private void showReady() {
-        if (candidate!=null) ui.surface(candidate,0xffb6e4ff);
+        if (candidate!=null) ui.surface(candidate,0xffb8d8bc);
     }
 
     private void clear() {
@@ -83,7 +83,7 @@ final class TouchAccess implements View.OnTouchListener {
                 if(slide){
                     marker=new android.graphics.drawable.GradientDrawable();
                     marker.setCornerRadius(ui.dp(15));
-                    marker.setStroke(ui.dp(4),BLUE);
+                    marker.setStroke(ui.dp(4),FOREST);
                     key.setForeground(marker);
                 }
                 if (hold>0) key.postDelayed(ready,hold); else showReady();

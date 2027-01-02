@@ -276,13 +276,13 @@ final class BoardAccess {
             RectF rect=new RectF(getBounds());
             rect.inset(3*d,3*d);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(BLUE);
+            paint.setColor(FOREST);
             paint.setStrokeWidth(4*d);
             canvas.drawRoundRect(rect,12*d,12*d,paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(WHITE);
             canvas.drawCircle(rect.right-13*d,rect.top+13*d,12*d,paint);
-            paint.setColor(BLUE);
+            paint.setColor(FOREST);
             canvas.drawArc(rect.right-23*d,rect.top+3*d,rect.right-3*d,rect.top+23*d,-90,360*fraction,true,paint);
         }
         public void setAlpha(int a) { paint.setAlpha(a); }

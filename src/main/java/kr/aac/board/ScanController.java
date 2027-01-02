@@ -120,7 +120,7 @@ final class ScanController {
         this.ui = ui;
         this.prefs = prefs;
         this.viewport = viewport;
-        select = ui.button("시작",WHITE,BLUE,this::press);
+        select = ui.button("시작",WHITE,FOREST,this::press);
         select.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         // Act on contact, so releasing after a step cannot choose a different card.
         select.setOnTouchListener((v,event) -> {
@@ -134,7 +134,7 @@ final class ScanController {
             if (event.getActionMasked()==MotionEvent.ACTION_DOWN) v.performClick();
             return true;
         });
-        cancel = ui.button("취소",BLUE,TINT,this::leaveRow);
+        cancel = ui.button("취소",FOREST,TINT,this::leaveRow);
         cancel.setContentDescription("줄 선택 취소");
         cancel.setVisibility(View.GONE);
         pause = ui.button("멈춤",INK,WHITE,this::pause);

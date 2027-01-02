@@ -33,7 +33,7 @@ final class DragPad extends LinearLayout {
                 ui.dp(shortMove ? 18 : 36));
         setOrientation(VERTICAL);
         hint = cards.area==null ? "◎" : cards.area.label;
-        center = ui.label(hint,compact ? 13 : 15,BLUE);
+        center = ui.label(hint,compact ? 13 : 15,FOREST);
         center.setGravity(Gravity.CENTER);
         if (cards.area==null) center.setTextSize(23);
         center.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -50,7 +50,7 @@ final class DragPad extends LinearLayout {
             if (dir<0) slot = center;
             else if(dir==2) {
                 if(cards.visible().size()>7){
-                    TextView next=ui.button("→ 다음",BLUE,WHITE,()->choose.accept(-1));
+                    TextView next=ui.button("→ 다음",FOREST,WHITE,()->choose.accept(-1));
                     next.setTag("→ 다음");
                     next.setContentDescription("오른쪽으로 밀어 다음 쪽 보기");
                     next.setTextSize(compact?14:18);
@@ -152,7 +152,7 @@ final class DragPad extends LinearLayout {
         super.dispatchDraw(canvas);
         if (firstFrame==Long.MAX_VALUE) firstFrame=android.os.SystemClock.uptimeMillis();
         if (pointer<0) return;
-        paint.setColor(0xb41664d9);
+        paint.setColor(0xb43c7956);
         paint.setStrokeWidth(ui.dp(3));
         paint.setStyle(Paint.Style.STROKE);
         canvas.drawCircle(x,y,threshold,paint);

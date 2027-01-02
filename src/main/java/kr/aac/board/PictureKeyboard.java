@@ -112,7 +112,7 @@ public final class PictureKeyboard extends InputMethodService {
     private TextView editorButton(){
         int token=generation,op=operation();
         InputConnection editor=getCurrentInputConnection();
-        TextView b=ui.button(caption(op),BLUE,TINT,()->{
+        TextView b=ui.button(caption(op),FOREST,TINT,()->{
             if(token!=generation || !isInputViewShown() || editor==null ||
                     editor!=getCurrentInputConnection() || op!=operation())return;
             long now=android.os.SystemClock.uptimeMillis();
@@ -126,7 +126,7 @@ public final class PictureKeyboard extends InputMethodService {
         });
         b.setContentDescription("입력하기, "+caption(op));
         // Keep the symbol and caption together when the row stretches.
-        Visuals.Symbol icon=new Visuals.Symbol(caption(op),BLUE);
+        Visuals.Symbol icon=new Visuals.Symbol(caption(op),FOREST);
         int side=ui.dp(getResources().getConfiguration().screenWidthDp<380?16:19);
         icon.setBounds(0,0,side,side);
         android.text.SpannableString label=new android.text.SpannableString("  "+caption(op));
@@ -335,7 +335,7 @@ public final class PictureKeyboard extends InputMethodService {
         };
         board.setOrientation(LinearLayout.VERTICAL);
         padView = null;
-        board.setBackgroundColor(0xfff2f4f6);
+        board.setBackgroundColor(0xfff1f5f2);
         int pad = ui.dp(5);
         board.setPadding(pad,pad,pad,pad);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -377,7 +377,7 @@ public final class PictureKeyboard extends InputMethodService {
             controls.addView(bar,-1,-2);
         }
         board.addView(controls);
-        title = ui.button("", BLUE, WHITE, this::home);
+        title = ui.button("", FOREST, WHITE, this::home);
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         picker = ui.button("키보드", INK, WHITE,() -> {
             scan.stop();
@@ -456,7 +456,7 @@ public final class PictureKeyboard extends InputMethodService {
         boolean groups=first && cards.deck==null;
         title.setText(first ? "" : cards.area.label);
         title.setTextColor(WHITE);
-        ui.surface(title,BLUE);
+        ui.surface(title,FOREST);
         title.setClickable(!first);
         title.setFocusable(!first);
         boolean resume = scan.running();
@@ -508,7 +508,7 @@ public final class PictureKeyboard extends InputMethodService {
         int end=paged ? Math.min(start+capacity,count) : count;
         TextView turn=null;
         if (paged) {
-            turn=ui.button((scanning ? "" : "다음 ")+(page+1)+"/"+pages+(scanning ? " ›" : ""),BLUE,TINT,()->{
+            turn=ui.button((scanning ? "" : "다음 ")+(page+1)+"/"+pages+(scanning ? " ›" : ""),FOREST,TINT,()->{
                 page=(page+1)%pages;
                 refresh();
             });
@@ -610,7 +610,7 @@ public final class PictureKeyboard extends InputMethodService {
             String caption=groups ? word+" ›" : word;
             photos.show(key,card,photos.style(card),Math.max(ui.dp(20),size),caption);
             if (shortKey) inline(key,card,caption,width,20);
-            if (groups) key.setTextColor(0xff184f9c);
+            if (groups) key.setTextColor(0xff245940);
             key.setContentDescription(word + (groups ? " 영역" : " 입력"));
 
             if (scanning) scan.add(key);

@@ -103,13 +103,16 @@ final class Easy {
         box.setPadding(pad,dp(12),pad,dp(12));
         GradientDrawable outline=new GradientDrawable();
         outline.setCornerRadius(dp(18));
-        outline.setColor(selected?0xfff3f8ff:WHITE);
-        outline.setStroke(dp(selected?2:1),selected?BLUE:0xffd5dce5);
+        if(selected){
+            outline.setOrientation(GradientDrawable.Orientation.TL_BR);
+            outline.setColors(new int[]{0xffeff8f1,0xfff9fcfa});
+        }else outline.setColor(WHITE);
+        outline.setStroke(dp(selected?2:1),selected?FOREST:0xffd5dce5);
         box.setBackground(outline);
         LinearLayout head=new LinearLayout(ui.context);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(ui.label(name,18,selected?BLUE:INK),new LinearLayout.LayoutParams(0,-2,1));
-        if(selected)head.addView(ui.label("✓",21,BLUE));
+        head.addView(ui.label(name,18,selected?FOREST:INK),new LinearLayout.LayoutParams(0,-2,1));
+        if(selected)head.addView(ui.label("✓",21,FOREST));
         boolean grid=sample!=null && !key.equals("style");
         LinearLayout copy=grid?ui.column():box;
         if(grid){
@@ -146,7 +149,19 @@ final class Easy {
             ui.gap(page,10);
         }
     }
-    private void option(String key,int i,String name,String info){panel(key,i,name,info,null);}
+    private String term(String key,int i){
+        switch(key){
+            case "method":return SelectionTerms.method(i);
+            case "release":return i==1?SelectionTerms.RELEASE:"";
+            case "dwell":return i>0?SelectionTerms.TIME:"";
+            case "path":return scan() && i==1?SelectionTerms.GROUP:"";
+            case "scanView":return i!=3 && p.getBoolean("rows",false)?SelectionTerms.MATRIX:"";
+            default:return "";
+        }
+    }
+    private void option(String key,int i,String name,String info){
+        panel(key,i,name,SelectionTerms.explain(info,term(key,i)),null);
+    }
     private LinearLayout strip;
     static final String DIRECT="종류를 기억하기 부담스러울 때 좋아요. 자주 쓰는 말만 담아 한 번에 골라요.";
     static final String GROUP="종류로 찾을 수 있고 다양한 말이 필요할 때 좋아요. 음식 → 물처럼 두 번 눌러 101개 말을 써요.";
@@ -260,7 +275,7 @@ final class Easy {
             case "path":
                 option(key,0,"그림을 바로 골라요",count()+"장 · "+DIRECT);
                 if(get(key)==0){
-                    page.addView(ui.button("내 카드 고르기  ›",BLUE,TINT,editDeck));
+                    page.addView(ui.button("내 카드 고르기  ›",FOREST,TINT,editDeck));
                     ui.gap(page,18);
                 }
                 option(key,1,"종류부터 골라요",GROUP);
@@ -303,8 +318,17 @@ final class Easy {
                     LinearLayout row=new LinearLayout(ui.context);
                     row.setMinimumHeight(dp(58));row.setGravity(Gravity.CENTER_VERTICAL);
                     row.addView(ui.label(label,15,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+                    LinearLayout summary=ui.column();
+                    summary.setGravity(Gravity.END);
                     TextView v=ui.label(value(k),17,INK);v.setGravity(Gravity.END);
-                    row.addView(v,new LinearLayout.LayoutParams(0,-2,1.6f));page.addView(row);
+                    summary.addView(v);
+                    String caption=term(k,get(k));
+                    if(!caption.isEmpty()){
+                        TextView termLabel=ui.label(caption,14,MUTED);
+                        termLabel.setGravity(Gravity.END);
+                        summary.addView(termLabel);
+                    }
+                    row.addView(summary,new LinearLayout.LayoutParams(0,-2,1.6f));page.addView(row);
                 }
                 ui.gap(page,18);
                 page.addView(ui.label("따로 정한 카드 모양은 그대로예요.",15,MUTED));break;

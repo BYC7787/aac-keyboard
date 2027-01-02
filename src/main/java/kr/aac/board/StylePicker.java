@@ -48,7 +48,7 @@ final class StylePicker {
 
     private void mark(TextView key, boolean active) {
         key.setSelected(active);
-        key.setTextColor(active ? BLUE : INK);
+        key.setTextColor(active ? FOREST : INK);
         ui.surface(key,active ? TINT : MIST);
     }
 

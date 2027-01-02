@@ -113,23 +113,23 @@ final class Visuals {
             for(int i=0;i<6;i++) {
                 int x=2+i%3*24,y=6+i/3*24;
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(i==1 ? (mode==1 ? 0xffffdb20 : 0xffcfe4ff) : 0xffe8eef6);
+                p.setColor(i==1 ? (mode==1 ? 0xffffdb20 : 0xffdcece1) : 0xffeaf1ed);
                 c.drawRoundRect(x,y,x+21,y+21,5,5,p);
                 if (i==1 && mode==1) {
                     p.setColor(0xff8b6500); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f);
                     c.drawRoundRect(x,y,x+21,y+21,5,5,p);
                 }
             }
-            p.setColor(BLUE); p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(FOREST); p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.ROUND);
             if (mode==0) {
                 c.drawCircle(37,17,5,p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); c.drawCircle(37,17,8,p);
                 p.setColor(WHITE);p.setStrokeWidth(9);c.drawLine(39,20,51,43,p);
-                p.setColor(BLUE);p.setStrokeWidth(5);c.drawLine(39,20,51,43,p);
+                p.setColor(FOREST);p.setStrokeWidth(5);c.drawLine(39,20,51,43,p);
             } else if (mode==1) {
                 p.setColor(0xff554200);
                 for(int i=0;i<3;i++) c.drawCircle(31+i*5,17,1.6f,p);
-                p.setColor(BLUE);p.setStrokeWidth(3);
+                p.setColor(FOREST);p.setStrokeWidth(3);
                 c.drawLine(14,40,57,40,p);c.drawLine(51,34,57,40,p);c.drawLine(51,46,57,40,p);
             } else {
                 p.setStrokeWidth(4);
